@@ -182,6 +182,10 @@ bank-transfer option such as wire or Wise.
 
 == Upgrade Notice ==
 
+= 1.2.2 =
+
+Fixes amounts for currencies without two decimals (for example JPY and KWD), which earlier versions sent multiplied by 100. Update before accepting payments in those currencies. With item passing enabled, orders whose items cannot represent the total exactly now stop at checkout instead of being adjusted silently.
+
 = 1.2.0 =
 
 Adds the IPN v2 receiver required for durable 48-hour delivery retries. Install
@@ -197,6 +201,7 @@ downgrade from v2 is supported.
 - Fix: Charge in the currency saved on the order instead of the store's current default currency.
 - Fix: Keep independently rounded line items and fractional adjustments reconciled with the order total, so valid orders are no longer rejected by the gateway.
 - Compatibility: Preserve the exact value of amounts stored as legacy decimal numbers.
+- Safety: When order items are passed to the gateway, checkout now stops with a clear message instead of silently adjusting the last item if the items cannot represent the order total exactly, for example a zero-priced line, a fractional quantity, or items that do not add up to the total.
 
 = 1.2.1 =
 
