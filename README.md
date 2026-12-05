@@ -191,6 +191,13 @@ downgrade from v2 is supported.
 
 == Changelog ==
 
+= 1.2.2 =
+
+- Fix: Send order amounts in the exact minor units of their currency, for example no decimals for JPY and three for KWD, instead of multiplying every amount by 100.
+- Fix: Charge in the currency saved on the order instead of the store's current default currency.
+- Fix: Keep independently rounded line items and fractional adjustments reconciled with the order total, so valid orders are no longer rejected by the gateway.
+- Compatibility: Preserve the exact value of amounts stored as legacy decimal numbers.
+
 = 1.2.1 =
 
 - Fix: Show an actionable billing phone notice before checkout when address forwarding is enabled: use + and the country code followed by digits, without spaces or brackets.
