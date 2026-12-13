@@ -138,10 +138,9 @@ jobs:
           PACKAGE_DIR="dist/$ARCHIVE_ROOT"
 
           mkdir -p "$PACKAGE_DIR" release-bundle
-          git -C payment-gateway-plugin-woocommerce archive "$SOURCE_SHA" | tar -x -C "$PACKAGE_DIR"
+          git -C payment-gateway-plugin-woocommerce archive "$SOURCE_SHA" -- woocommerce-payment-gateway-app.php includes/class-payment-gateway-app-api-error-context.php README.md | tar -x -C "$PACKAGE_DIR"
           (cd "$PACKAGE_DIR" && php "$GITHUB_WORKSPACE/release-control/$PREPARE_SCRIPT" "$PLUGIN_RELEASE_VERSION")
-          cp "$PACKAGE_DIR/$RELEASE_NOTES_FILE" release-bundle/release-notes.md
-          rm -rf "$PACKAGE_DIR/.github" "$PACKAGE_DIR/scripts" "$PACKAGE_DIR/tests" "$PACKAGE_DIR/$RELEASE_NOTES_FILE"
+          mv "$PACKAGE_DIR/$RELEASE_NOTES_FILE" release-bundle/release-notes.md
           (
             cd dist
             zip -qr "../release-bundle/$ARTIFACT_NAME" "$ARCHIVE_ROOT"

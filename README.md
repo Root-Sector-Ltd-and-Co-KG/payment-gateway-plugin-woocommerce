@@ -32,7 +32,7 @@ only a single gateway at checkout. Orders stay in sync via secure webhooks.
 
 == Installation ==
 
-1. Download **`woocommerce-payment-gateway-app.zip`**.
+1. Download the versioned **`woocommerce-payment-gateway-app_vX.Y.Z.zip`** asset from [GitHub Releases](https://github.com/Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce/releases). Choose this release asset instead of GitHub's automatic **Source code** downloads.
 2. In WordPress go to **Plugins → Add New → Upload Plugin**.
 3. Select the ZIP, click **Install Now**, then **Activate Plugin**.
 
@@ -194,6 +194,11 @@ sites continue working during the bounded migration window; no automatic
 downgrade from v2 is supported.
 
 == Changelog ==
+
+= 1.2.3 =
+
+- Maintenance: Build release ZIPs from an explicit list of production files, keeping development and HPOS test tooling, configuration, and generated release notes out of the installed plugin.
+- Docs: Clarify how to download and install the versioned GitHub release asset.
 
 = 1.2.2 =
 

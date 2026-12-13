@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -87,7 +88,6 @@ test("exact-source validation and genuine HPOS succeed before write-scoped publi
   assert.match(workflow, /actions\/upload-artifact@[0-9a-f]{40}/);
   assert.match(workflow, /actions\/download-artifact@[0-9a-f]{40}/);
   assert.match(workflow, /php "\$GITHUB_WORKSPACE\/release-control\/\$PREPARE_SCRIPT" "\$PLUGIN_RELEASE_VERSION"/);
-  assert.match(workflow, /git -C payment-gateway-plugin-woocommerce archive "\$SOURCE_SHA" \| tar -x -C "\$PACKAGE_DIR"/);
   assert.doesNotMatch(workflow, /\(cd "\$PACKAGE_DIR" && php "\$PREPARE_SCRIPT"/);
 
   const publish = workflow.slice(workflow.indexOf("  publish:"));
@@ -114,4 +114,25 @@ test("publication resumes a verified draft and publishes only after exact asset 
   assert.match(workflow, /draft/i);
   assert.match(workflow, /release-bundle/);
   assert.doesNotMatch(workflow, /allowUpdates|--clobber|release-action|zip-release/);
+});
+
+test("release archive selects only production files from the exact source", () => {
+  const command = workflow.match(/^ +git -C payment-gateway-plugin-woocommerce archive "\$SOURCE_SHA" -- (.+) \| tar -x -C "\$PACKAGE_DIR"$/m);
+  assert.ok(command, "packaging must select explicit paths from the exact source");
+  const paths = command[1].trim().split(/\s+/);
+  const archive = execFileSync("git", ["-C", root, "archive", "HEAD", "--", ...paths]);
+  const entries = execFileSync("tar", ["-tf", "-"], { input: archive, encoding: "utf8" })
+    .trim().split(/\r?\n/).filter((entry) => !entry.endsWith("/"));
+  assert.deepEqual(entries.sort(), ["woocommerce-payment-gateway-app.php","includes/class-payment-gateway-app-api-error-context.php","README.md"].sort(),
+    "archive must contain exactly the production files, with no development or unrelated files");
+  const prepare = workflow.indexOf('(cd "$PACKAGE_DIR" && php');
+  assert.ok(prepare > command.index, "select production files before preparing release versions");
+});
+
+test("generated release notes leave the plugin package before archiving", () => {
+  const prepare = workflow.indexOf('(cd "$PACKAGE_DIR" && php');
+  const notes = workflow.indexOf('mv "$PACKAGE_DIR/$RELEASE_NOTES_FILE" release-bundle/release-notes.md');
+  const zip = workflow.indexOf('zip -qr');
+  assert.ok(prepare >= 0 && notes > prepare && zip > notes,
+    "retain generated notes for publication without shipping them inside the ZIP");
 });
