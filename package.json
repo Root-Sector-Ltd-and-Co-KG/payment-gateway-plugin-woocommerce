@@ -5,6 +5,20 @@
     "wp-env": "wp-env"
   },
   "devDependencies": {
-    "@wordpress/env": "11.8.0"
+    "@wordpress/env": "12.3.0"
+  },
+  "overrides": {
+    "@wordpress/env": {
+      "rimraf": "6.1.5"
+    },
+    "@wp-playground/cli": {
+      "express": "4.22.3"
+    },
+    "@php-wasm/node": {
+      "ws": "8.23.2"
+    },
+    "@php-wasm/xdebug-bridge": {
+      "ws": "8.23.2"
+    }
   }
 }

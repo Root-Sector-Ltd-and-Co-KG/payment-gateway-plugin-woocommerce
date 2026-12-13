@@ -61,9 +61,12 @@ test("Woo PR validation proves the checked-out source against authoritative HPOS
   assert.ok(checkout >= 0 && setupNode > checkout && install > setupNode && start > install);
   assert.ok(enable > start && disableSync > enable && integration > disableSync && stop > integration);
   assert.match(prWorkflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
-  assert.match(prWorkflow, /actions\/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e\s+#\s+v6\.4\.0/);
+  assert.match(prWorkflow, /actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce\s+#\s+v7\.2\.0/);
   assert.match(prWorkflow, /find \. -name '\*\.php' -print0 \| xargs -0 -n1 php -l/);
   assert.match(prWorkflow, /if: always\(\)[\s\S]*?npm run wp-env -- stop/);
+  for (const source of [workflow, prWorkflow]) {
+    assert.match(source, /node-version: 26/);
+  }
   assert.equal((prWorkflow.match(/uses: actions\/checkout@/g) ?? []).length, 1, "HPOS must use the same checkout as PR validation");
 });
 
@@ -123,7 +126,7 @@ test("release archive selects only production files from the exact source", () =
   const archive = execFileSync("git", ["-C", root, "archive", "HEAD", "--", ...paths]);
   const entries = execFileSync("tar", ["-tf", "-"], { input: archive, encoding: "utf8" })
     .trim().split(/\r?\n/).filter((entry) => !entry.endsWith("/"));
-  assert.deepEqual(entries.sort(), ["woocommerce-payment-gateway-app.php","includes/class-payment-gateway-app-api-error-context.php","README.md"].sort(),
+  assert.deepEqual(entries.sort(), ["woocommerce-payment-gateway-app.php", "includes/class-payment-gateway-app-api-error-context.php", "README.md"].sort(),
     "archive must contain exactly the production files, with no development or unrelated files");
   const prepare = workflow.indexOf('(cd "$PACKAGE_DIR" && php');
   assert.ok(prepare > command.index, "select production files before preparing release versions");

@@ -47,7 +47,7 @@ jobs:
           ' <<< "$CLIENT_PAYLOAD" >/dev/null
 
       - name: Checkout release controls
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout selected plugin source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SOURCE_SHA }}
           fetch-depth: 0
@@ -97,9 +97,9 @@ jobs:
           node release-control/scripts/validate-release-policy.mjs --repository payment-gateway-plugin-woocommerce --source-sha "$SOURCE_SHA" --version "$PLUGIN_RELEASE_VERSION" --release-manifest "$RELEASE_POLICY_MANIFEST" --workflow-ref "$WORKFLOW_REF" --default-branch "$DEFAULT_BRANCH" --workflow-path "$RELEASE_WORKFLOW_PATH" --policy-path "$RELEASE_POLICY_PATH" --policy-revision "$RELEASE_POLICY_REVISION" --output plugin-release-validation.json
 
       - name: Set up Node.js for HPOS
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: payment-gateway-plugin-woocommerce/package-lock.json
 
@@ -157,7 +157,7 @@ jobs:
             }' plugin-release-validation.json > release-bundle/plugin-release-validation.json
 
       - name: Transfer validated release bundle
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-bundle-${{ github.run_id }}
           path: release-bundle
@@ -173,14 +173,14 @@ jobs:
       contents: write
     steps:
       - name: Checkout protected release controls
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: release-control
           persist-credentials: false
 
       - name: Download validated release bundle
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-bundle-${{ github.run_id }}
           path: release-bundle

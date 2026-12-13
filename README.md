@@ -1,8 +1,8 @@
 === WooCommerce Payment Gateway App ===
 Contributors: r00tsector
 Tags: payment gateway, woocommerce, credit card, direct debit, unified checkout
-Requires at least: 6.1
-Tested up to: 6.9.4
+Requires at least: 6.4
+Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: dev
 License: GPLv3
@@ -180,6 +180,10 @@ gateway request ID when available. Final merchant-loss customer risk holds use
 `CHECKOUT_RESTRICTED_BY_CUSTOMER_HOLD` asks the customer to choose an available
 bank-transfer option such as wire or Wise.
 
+== Development ==
+
+The WordPress test environment uses scoped npm overrides for patched versions of `rimraf`, `express`, and `ws`. The plugin ZIP excludes these packages. Remove each override when its upstream dependency accepts a patched version and the lockfile passes `npm audit`.
+
 == Upgrade Notice ==
 
 = 1.2.2 =
@@ -197,6 +201,8 @@ downgrade from v2 is supported.
 
 = 1.2.3 =
 
+- CI: Update the pinned GitHub Actions used to validate and publish releases.
+- Maintenance: Refresh HPOS validation to WordPress 7.2, WooCommerce 11.3.2, PHP 8.6, Node.js 26, and the current WordPress environment tooling.
 - Maintenance: Build release ZIPs from an explicit list of production files, keeping development and HPOS test tooling, configuration, and generated release notes out of the installed plugin.
 - Docs: Clarify how to download and install the versioned GitHub release asset.
 

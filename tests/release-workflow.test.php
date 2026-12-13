@@ -115,8 +115,9 @@ try {
     releaseAssertContains('wp eval-file wp-content/plugins/payment-gateway-plugin-woocommerce/tests/hpos-integration.php', $workflow, 'The release validation workflow must execute the HPOS persistence integration inside WordPress.');
 
     $wpEnvironment = file_get_contents(dirname(__DIR__) . '/.wp-env.json');
-    releaseAssertContains('WordPress/WordPress#7.0.3', $wpEnvironment, 'The integration fixture must pin WordPress.');
-    releaseAssertContains('woocommerce/releases/download/11.0.0/woocommerce.zip', $wpEnvironment, 'The integration fixture must pin the real WooCommerce plugin artifact.');
+    releaseAssertContains('"phpVersion": "8.6"', $wpEnvironment, 'The integration fixture must pin PHP 8.6.');
+    releaseAssertContains('WordPress/WordPress#7.2', $wpEnvironment, 'The integration fixture must pin WordPress.');
+    releaseAssertContains('woocommerce/releases/download/11.3.2/woocommerce.zip', $wpEnvironment, 'The integration fixture must pin the real WooCommerce plugin artifact.');
 
     $hposIntegration = file_get_contents(dirname(__DIR__) . '/tests/hpos-integration.php');
     releaseAssertContains('custom_orders_table_usage_is_enabled()', $hposIntegration, 'The integration must verify that HPOS is active.');
