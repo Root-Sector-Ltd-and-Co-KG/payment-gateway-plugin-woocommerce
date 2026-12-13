@@ -27,6 +27,11 @@ printf("HPOS platform: WordPress %s, WooCommerce %s, PHP %s\n", get_bloginfo('ve
 hposAssert(class_exists('WC_Payment_Gateway_App_IPN_V2_Processor'), 'The payment gateway plugin must be active.');
 hposAssert(OrderUtil::custom_orders_table_usage_is_enabled(), 'HPOS must be enabled.');
 
+// Use WordPress's bounded admin budget for this integration CLI process.
+wp_raise_memory_limit('admin');
+// Synthetic order notifications must not send email from this disposable process.
+add_filter('pre_wp_mail', '__return_true');
+
 $order = wc_create_order();
 hposAssert($order instanceof WC_Order, 'A real WooCommerce order must be created.');
 hposAssertSame(
