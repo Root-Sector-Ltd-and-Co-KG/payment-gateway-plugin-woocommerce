@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflow = fs.readFileSync(path.join(root, ".github/workflows/phpreleaser.yml"), "utf8");
+const validateJob = workflow.slice(workflow.indexOf("  validate:"), workflow.indexOf("  package:"));
+const packageJob = workflow.slice(workflow.indexOf("  package:"), workflow.indexOf("  publish:"));
+const publishJob = workflow.slice(workflow.indexOf("  publish:"));
 const prWorkflowPath = path.join(root, ".github/workflows/validate-release-controls.yml");
 const prWorkflow = fs.existsSync(prWorkflowPath) ? fs.readFileSync(prWorkflowPath, "utf8") : "";
 
@@ -60,9 +64,12 @@ test("Woo PR validation proves the checked-out source against authoritative HPOS
   assert.ok(checkout >= 0 && setupNode > checkout && install > setupNode && start > install);
   assert.ok(enable > start && disableSync > enable && integration > disableSync && stop > integration);
   assert.match(prWorkflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
-  assert.match(prWorkflow, /actions\/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e\s+#\s+v6\.4\.0/);
+  assert.match(prWorkflow, /actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce\s+#\s+v7\.2\.0/);
   assert.match(prWorkflow, /find \. -name '\*\.php' -print0 \| xargs -0 -n1 php -l/);
   assert.match(prWorkflow, /if: always\(\)[\s\S]*?npm run wp-env -- stop/);
+  for (const source of [workflow, prWorkflow]) {
+    assert.match(source, /node-version: 26/);
+  }
   assert.equal((prWorkflow.match(/uses: actions\/checkout@/g) ?? []).length, 1, "HPOS must use the same checkout as PR validation");
 });
 
@@ -82,12 +89,11 @@ test("exact-source validation and genuine HPOS succeed before write-scoped publi
   assert.match(workflow, /woocommerce_custom_orders_table_enabled yes/);
   assert.match(workflow, /woocommerce_custom_orders_table_data_sync_enabled no/);
   assert.match(workflow, /wp eval-file wp-content\/plugins\/payment-gateway-plugin-woocommerce\/tests\/hpos-integration\.php/);
-  assert.match(workflow, /publish:\s*\n[\s\S]*?needs: validate[\s\S]*?permissions:\s*\n\s+contents: write/);
+  assert.match(workflow, /publish:\s*\n[\s\S]*?needs: \[validate, package\][\s\S]*?permissions:\s*\n\s+contents: write/);
   assert.match(workflow, /needs\.validate\.result/);
   assert.match(workflow, /actions\/upload-artifact@[0-9a-f]{40}/);
   assert.match(workflow, /actions\/download-artifact@[0-9a-f]{40}/);
   assert.match(workflow, /php "\$GITHUB_WORKSPACE\/release-control\/\$PREPARE_SCRIPT" "\$PLUGIN_RELEASE_VERSION"/);
-  assert.match(workflow, /git -C payment-gateway-plugin-woocommerce archive "\$SOURCE_SHA" \| tar -x -C "\$PACKAGE_DIR"/);
   assert.doesNotMatch(workflow, /\(cd "\$PACKAGE_DIR" && php "\$PREPARE_SCRIPT"/);
 
   const publish = workflow.slice(workflow.indexOf("  publish:"));
@@ -114,4 +120,86 @@ test("publication resumes a verified draft and publishes only after exact asset 
   assert.match(workflow, /draft/i);
   assert.match(workflow, /release-bundle/);
   assert.doesNotMatch(workflow, /allowUpdates|--clobber|release-action|zip-release/);
+});
+
+test("release archive selects only production files from the exact source", () => {
+  const command = workflow.match(/^ +git -C payment-gateway-plugin-woocommerce archive "\$SOURCE_SHA" -- (.+) \| tar -x -C "\$PACKAGE_DIR"$/m);
+  assert.ok(command, "packaging must select explicit paths from the exact source");
+  const paths = command[1].trim().split(/\s+/);
+  const archive = execFileSync("git", ["-C", root, "archive", "HEAD", "--", ...paths]);
+  const entries = execFileSync("tar", ["-tf", "-"], { input: archive, encoding: "utf8" })
+    .trim().split(/\r?\n/).filter((entry) => !entry.endsWith("/"));
+  assert.deepEqual(entries.sort(), ["woocommerce-payment-gateway-app.php", "includes/class-payment-gateway-app-api-error-context.php", "README.md"].sort(),
+    "archive must contain exactly the production files, with no development or unrelated files");
+  const prepare = workflow.indexOf('(cd "$PACKAGE_DIR" && php');
+  assert.ok(prepare > command.index, "select production files before preparing release versions");
+});
+
+test("generated release notes leave the plugin package before archiving", () => {
+  const prepare = workflow.indexOf('(cd "$PACKAGE_DIR" && php');
+  const notes = workflow.indexOf('mv "$PACKAGE_DIR/$RELEASE_NOTES_FILE" release-bundle/release-notes.md');
+  const zip = workflow.indexOf('zip -qr');
+  assert.ok(prepare >= 0 && notes > prepare && zip > notes,
+    "retain generated notes for publication without shipping them inside the ZIP");
+});
+
+test("trusted source admission precedes selected-source and control regressions", () => {
+  const identity = validateJob.indexOf("Verify selected source identity");
+  const policy = validateJob.indexOf("node release-control/scripts/validate-release-policy.mjs");
+  const selectedTests = validateJob.indexOf("Validate selected plugin PHP regressions");
+  const controlTests = validateJob.indexOf("Validate release-control regressions");
+  assert.ok(identity >= 0 && policy > identity && selectedTests > policy && controlTests > policy);
+  const npm = validateJob.indexOf("npm ci");
+  assert.ok(npm === -1 || npm > policy, "source tooling must run only after admission");
+  assert.match(validateJob, /- name: Validate trusted release manifest, policy, and source\n        id: admit_source\n/);
+  assert.match(validateJob, /- name: Stop WordPress\n        if: \$\{\{ always\(\) && steps\.admit_source\.outcome == 'success' \}\}/,
+    "rejected source must not execute even the always-run npm cleanup");
+  assert.doesNotMatch(validateJob, /zip -qr|sha256sum|actions\/upload-artifact|outputs:/,
+    "the runner executing source tests must not produce the release bundle or job outputs");
+});
+
+test("a fresh read-only package job independently admits source and builds without running it", () => {
+  assert.ok(workflow.includes("\n  package:\n"), "packaging requires a separate job");
+  assert.match(packageJob, /needs: validate\n/);
+  assert.match(packageJob, /runs-on: ubuntu-latest\n/);
+  assert.match(packageJob, /timeout-minutes: 15\n/);
+  assert.match(packageJob, /permissions:\n      contents: read\n/);
+  for (const [name, ref] of [
+    ["Checkout release controls", "${{ github.sha }}"],
+    ["Checkout selected plugin source", "${{ env.SOURCE_SHA }}"],
+  ]) {
+    const checkout = packageJob.match(new RegExp(`- name: ${name}\\n([\\s\\S]*?)(?=\\n      - name:)`));
+    assert.ok(checkout, `${name} must use a fresh checkout`);
+    assert.ok(checkout[1].includes(`ref: ${ref}\n`));
+    assert.match(checkout[1], /fetch-depth: 0\n/);
+    assert.match(checkout[1], /persist-credentials: false\n/);
+  }
+  assert.match(packageJob, /CHECKED_OUT_SHA="\$\(git rev-parse HEAD\)"/);
+  assert.match(packageJob, /"\$CHECKED_OUT_SHA" != "\$SOURCE_SHA"/);
+  const identity = packageJob.indexOf("Verify selected source identity");
+  const policy = packageJob.indexOf("node release-control/scripts/validate-release-policy.mjs");
+  const build = packageJob.indexOf("Build exact versioned archive, checksum, and validation evidence");
+  const upload = packageJob.indexOf("Transfer validated release bundle");
+  assert.ok(identity >= 0 && policy > identity && build > policy && upload > build);
+  assert.match(packageJob, /--output plugin-release-validation\.json/);
+  assert.match(packageJob, /php "\$GITHUB_WORKSPACE\/release-control\/\$PREPARE_SCRIPT"/);
+  assert.doesNotMatch(packageJob, /npm|node --test|php (?:tests|release-control\/tests)\/|actions\/(?:cache|download-artifact)|needs\.validate\.outputs|contents: write/,
+    "packaging must not execute source tooling or consume outputs from the test runner");
+});
+
+test("publication requires both jobs and the exact immutable package artifact", () => {
+  assert.match(packageJob, /outputs:\n      artifact_id: \$\{\{ steps\.release_bundle\.outputs\.artifact-id \}\}/);
+  assert.match(packageJob, /- name: Transfer validated release bundle\n        id: release_bundle\n        uses: actions\/upload-artifact@/);
+  assert.equal((workflow.match(/uses: actions\/upload-artifact@/g) ?? []).length, 1);
+  assert.match(publishJob, /needs: \[validate, package\]\n/);
+  assert.match(publishJob, /if: \$\{\{ needs\.validate\.result == 'success' && needs\.package\.result == 'success' \}\}/);
+  const download = publishJob.match(/- name: Download validated release bundle\n([\s\S]*?)(?=\n      - name:)/);
+  assert.ok(download);
+  assert.match(download[1], /artifact-ids: \$\{\{ needs\.package\.outputs\.artifact_id \|\| 'missing' \}\}/);
+  assert.match(download[1], /merge-multiple: true\n/);
+  assert.match(download[1], /path: release-bundle/);
+  assert.doesNotMatch(download[1], /^\s+(?:name|pattern|run-id):/m,
+    "a missing output must not fall back to downloading artifacts by name or all artifacts");
+  assert.match(publishJob, /VALIDATION_JOB_RESULT: \$\{\{ needs\.validate\.result \}\}/);
+  assert.doesNotMatch(validateJob + packageJob, /contents: write|GH_TOKEN:/);
 });

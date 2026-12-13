@@ -1,10 +1,10 @@
 {
   "$schema": "https://schemas.wp.org/trunk/wp-env.json",
-  "core": "WordPress/WordPress#7.0.3",
-  "phpVersion": "8.2",
+  "core": "WordPress/WordPress#7.2",
+  "phpVersion": "8.6",
   "testsEnvironment": false,
   "plugins": [
-    "https://github.com/woocommerce/woocommerce/releases/download/11.0.0/woocommerce.zip",
+    "https://github.com/woocommerce/woocommerce/releases/download/11.3.2/woocommerce.zip",
     "."
   ]
 }
