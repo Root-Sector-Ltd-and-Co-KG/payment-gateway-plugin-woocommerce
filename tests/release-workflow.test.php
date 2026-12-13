@@ -93,7 +93,7 @@ try {
     releaseAssertContains('github.ref_protected', $workflow, 'Publication must require GitHub to identify the workflow ref as protected.');
     releaseAssertContains('.github/release-policy.json', $workflow, 'Publication must use the trusted repository release manifest.');
     releaseAssertContains("permissions:\n  contents: read", $workflow, 'The workflow default must be read-only.');
-    releaseAssertContains('needs: validate', $workflow, 'Publication must depend on successful validation.');
+    releaseAssertContains('needs: [validate, package]', $workflow, 'Publication must depend on successful validation and clean packaging.');
     releaseAssertContains("permissions:\n      contents: write", $workflow, 'Only publication may write repository contents.');
     releaseAssertContains('php tests/ipn-v2-receiver.test.php', $workflow, 'The workflow must verify the IPN v2 receiver contract before packaging.');
     releaseAssertNotContains('payment-gateway-release-orchestrator/', $workflow, 'A public plugin workflow must not import the private release orchestrator.');
