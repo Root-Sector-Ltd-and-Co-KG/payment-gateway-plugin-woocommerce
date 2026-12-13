@@ -8,7 +8,7 @@
   },
   "releases": {
     "1.2.3": {
-      "sourceRevision": "f674ce7a83a025212a50f0dfc46367b485582044",
+      "sourceRevision": "cb86bc31034680f0342dd4fc69b0c62a01f9eab9",
       "artifactName": "woocommerce-payment-gateway-app_v1.2.3.zip",
       "archiveRoot": "woocommerce-payment-gateway-app",
       "prepareScript": "scripts/prepare-release.php",
