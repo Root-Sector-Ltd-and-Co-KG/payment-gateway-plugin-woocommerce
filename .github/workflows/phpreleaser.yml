@@ -22,7 +22,7 @@ env:
 jobs:
   validate:
     name: Validate exact source, trusted policy, and HPOS
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2-ubuntu-2604
     timeout-minutes: 30
     permissions:
       contents: read
@@ -130,7 +130,7 @@ jobs:
   package:
     name: Package admitted source on a clean runner
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2-ubuntu-2604
     timeout-minutes: 15
     permissions:
       contents: read
@@ -215,7 +215,7 @@ jobs:
     name: Publish verified immutable plugin release
     needs: [validate, package]
     if: ${{ needs.validate.result == 'success' && needs.package.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2-ubuntu-2604
     timeout-minutes: 15
     permissions:
       contents: write

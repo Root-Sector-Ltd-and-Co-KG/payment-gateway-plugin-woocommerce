@@ -161,7 +161,7 @@ test("trusted source admission precedes selected-source and control regressions"
 test("a fresh read-only package job independently admits source and builds without running it", () => {
   assert.ok(workflow.includes("\n  package:\n"), "packaging requires a separate job");
   assert.match(packageJob, /needs: validate\n/);
-  assert.match(packageJob, /runs-on: ubuntu-latest\n/);
+  assert.match(packageJob, /runs-on: ubicloud-standard-2-ubuntu-2604\n/);
   assert.match(packageJob, /timeout-minutes: 15\n/);
   assert.match(packageJob, /permissions:\n      contents: read\n/);
   for (const [name, ref] of [
