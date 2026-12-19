@@ -21,7 +21,7 @@ function hposAssertSame($expected, $actual, string $message): void
 
 hposAssert(class_exists('WooCommerce'), 'WooCommerce must be active.');
 hposAssertSame('7.2', get_bloginfo('version'), 'HPOS must run on the pinned WordPress version.');
-hposAssertSame('11.4.1', WC_VERSION, 'HPOS must run on the pinned WooCommerce version.');
+hposAssertSame('11.3.2', WC_VERSION, 'HPOS must run on the pinned WooCommerce version.');
 hposAssertSame('8.6', PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, 'HPOS must run on the pinned PHP series.');
 printf("HPOS platform: WordPress %s, WooCommerce %s, PHP %s\n", get_bloginfo('version'), WC_VERSION, PHP_VERSION);
 hposAssert(class_exists('WC_Payment_Gateway_App_IPN_V2_Processor'), 'The payment gateway plugin must be active.');

@@ -117,7 +117,7 @@ try {
     $wpEnvironment = file_get_contents(dirname(__DIR__) . '/.wp-env.json');
     releaseAssertContains('"phpVersion": "8.6"', $wpEnvironment, 'The integration fixture must pin PHP 8.6.');
     releaseAssertContains('WordPress/WordPress#7.2', $wpEnvironment, 'The integration fixture must pin WordPress.');
-    releaseAssertContains('woocommerce/releases/download/11.4.1/woocommerce.zip', $wpEnvironment, 'The integration fixture must pin the real WooCommerce plugin artifact.');
+    releaseAssertContains('woocommerce/releases/download/11.3.2/woocommerce.zip', $wpEnvironment, 'The integration fixture must pin the real WooCommerce plugin artifact.');
 
     $hposIntegration = file_get_contents(dirname(__DIR__) . '/tests/hpos-integration.php');
     releaseAssertContains('custom_orders_table_usage_is_enabled()', $hposIntegration, 'The integration must verify that HPOS is active.');
