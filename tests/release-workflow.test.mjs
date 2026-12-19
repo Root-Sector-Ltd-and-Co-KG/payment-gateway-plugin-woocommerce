@@ -203,3 +203,14 @@ test("publication requires both jobs and the exact immutable package artifact", 
   assert.match(publishJob, /VALIDATION_JOB_RESULT: \$\{\{ needs\.validate\.result \}\}/);
   assert.doesNotMatch(validateJob + packageJob, /contents: write|GH_TOKEN:/);
 });
+
+test("only same-repository pull requests reach the Ubicloud validation runner", () => {
+  const validation = fs.readFileSync(path.join(root, ".github/workflows/validate-release-controls.yml"), "utf8");
+  assert.match(validation, /^  pull_request:/m);
+  assert.doesNotMatch(validation, /pull_request_target/);
+  const runners = [...validation.matchAll(/^\s+runs-on: (.+)$/gm)].map((match) => match[1]);
+  assert.deepEqual(runners, [
+    "${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}",
+  ], "fork pull requests must fall back to the GitHub-hosted runner");
+  assert.match(validation, /permissions:\n\s+contents: read\n/);
+});
