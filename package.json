@@ -5,7 +5,7 @@
     "wp-env": "wp-env"
   },
   "devDependencies": {
-    "@wordpress/env": "12.3.0"
+    "@wordpress/env": "12.4.1"
   },
   "overrides": {
     "@wordpress/env": {
