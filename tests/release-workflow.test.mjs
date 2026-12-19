@@ -204,7 +204,7 @@ test("publication requires both jobs and the exact immutable package artifact", 
   assert.doesNotMatch(validateJob + packageJob, /contents: write|GH_TOKEN:/);
 });
 
-test("only same-repository pull requests reach the Ubicloud validation runner", () => {
+test("regression guard: the validation workflow routes fork pull requests to the GitHub-hosted runner", () => {
   const validation = fs.readFileSync(path.join(root, ".github/workflows/validate-release-controls.yml"), "utf8");
   assert.match(validation, /^  pull_request:/m);
   assert.doesNotMatch(validation, /pull_request_target/);
