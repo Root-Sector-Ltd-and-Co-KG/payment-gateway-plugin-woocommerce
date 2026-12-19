@@ -161,7 +161,7 @@ test("trusted source admission precedes selected-source and control regressions"
 test("a fresh read-only package job independently admits source and builds without running it", () => {
   assert.ok(workflow.includes("\n  package:\n"), "packaging requires a separate job");
   assert.match(packageJob, /needs: validate\n/);
-  assert.match(packageJob, /runs-on: ubuntu-latest\n/);
+  assert.match(packageJob, /runs-on: ubicloud-standard-2-ubuntu-2604\n/);
   assert.match(packageJob, /timeout-minutes: 15\n/);
   assert.match(packageJob, /permissions:\n      contents: read\n/);
   for (const [name, ref] of [
@@ -202,4 +202,15 @@ test("publication requires both jobs and the exact immutable package artifact", 
     "a missing output must not fall back to downloading artifacts by name or all artifacts");
   assert.match(publishJob, /VALIDATION_JOB_RESULT: \$\{\{ needs\.validate\.result \}\}/);
   assert.doesNotMatch(validateJob + packageJob, /contents: write|GH_TOKEN:/);
+});
+
+test("regression guard: the validation workflow routes fork pull requests to the GitHub-hosted runner", () => {
+  const validation = fs.readFileSync(path.join(root, ".github/workflows/validate-release-controls.yml"), "utf8");
+  assert.match(validation, /^  pull_request:/m);
+  assert.doesNotMatch(validation, /pull_request_target/);
+  const runners = [...validation.matchAll(/^\s+runs-on: (.+)$/gm)].map((match) => match[1]);
+  assert.deepEqual(runners, [
+    "${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}",
+  ], "fork pull requests must fall back to the GitHub-hosted runner");
+  assert.match(validation, /permissions:\n\s+contents: read\n/);
 });
