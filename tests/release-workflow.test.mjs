@@ -68,7 +68,7 @@ test("Woo PR validation proves the checked-out source against authoritative HPOS
   assert.match(prWorkflow, /find \. -name '\*\.php' -print0 \| xargs -0 -n1 php -l/);
   assert.match(prWorkflow, /if: always\(\)[\s\S]*?npm run wp-env -- stop/);
   for (const source of [workflow, prWorkflow]) {
-    assert.match(source, /node-version: 26/);
+    assert.match(source, /node-version: 26\.15\.1/);
   }
   assert.equal((prWorkflow.match(/uses: actions\/checkout@/g) ?? []).length, 1, "HPOS must use the same checkout as PR validation");
 });
