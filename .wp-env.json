@@ -4,7 +4,7 @@
   "phpVersion": "8.6",
   "testsEnvironment": false,
   "plugins": [
-    "https://github.com/woocommerce/woocommerce/releases/download/11.3.2/woocommerce.zip",
+    "https://github.com/woocommerce/woocommerce/releases/download/11.4.1/woocommerce.zip",
     "."
   ]
 }
