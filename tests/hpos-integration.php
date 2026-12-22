@@ -45,10 +45,46 @@ $metaKey = WC_Payment_Gateway_App_IPN_V2_Processor::meta_key($transactionId);
 
 try {
     $order->set_currency('EUR');
-    $order->set_total('12.34');
     $order->set_status('pending');
-    $order->update_meta_data(WC_Payment_Gateway_App_Checkout_Attempt::META_KEY, 'hpos-session-attempt-b-' . $orderId);
+    // Exercise the real HPOS order and checkout request. The first product
+    // has a nonzero catalogue subtotal and a full discount.
+    foreach ([['Gift', 2, '8.00', '0.00'], ['Paid', 1, '12.34', '12.34']] as [$name, $qty, $subtotal, $total]) {
+        $line = new WC_Order_Item_Product();
+        $line->set_name($name);
+        $line->set_quantity($qty);
+        $line->set_subtotal($subtotal);
+        $line->set_total($total);
+        $order->add_item($line);
+    }
+    $order->calculate_totals(false);
     $order->save();
+
+    $settings = static fn () => ['api_domain' => 'gateway.invalid', 'site_id' => 'hpos', 'pass_items' => 'yes'];
+    $requests = [];
+    $checkout = static function ($pre, $args, $url) use (&$requests, $orderId) {
+        hposAssertSame('https://gateway.invalid/v1/checkouts/hpos/create', $url, 'Unexpected checkout endpoint.');
+        $requests[] = json_decode($args['body'], true, 512, JSON_THROW_ON_ERROR);
+        return [
+            'response' => ['code' => 200, 'message' => 'OK'],
+            'body' => wp_json_encode(['sessionPublicId' => 'hpos-session-attempt-b-' . $orderId, 'paymentUrl' => 'https://gateway.invalid/pay']),
+        ];
+    };
+    add_filter('pre_option_woocommerce_payment_gateway_app_settings', $settings);
+    add_filter('pre_http_request', $checkout, 10, 3);
+    try {
+        $result = (new WooCommerce_Payment_Gateway_App())->process_payment($orderId);
+    } finally {
+        remove_filter('pre_http_request', $checkout, 10);
+        remove_filter('pre_option_woocommerce_payment_gateway_app_settings', $settings);
+    }
+    hposAssertSame('success', $result['result'], 'A free product must not block a paid checkout.');
+    hposAssertSame(1, count($requests), 'Checkout must send exactly one request.');
+    hposAssertSame(1234, $requests[0]['amount'], 'The total must match the paid product.');
+    hposAssertSame(['Gift', 'Paid'], array_column($requests[0]['items'], 'description'), 'Keep the original order.');
+    hposAssertSame([2, 1], array_column($requests[0]['items'], 'quantity'), 'Keep both gift units.');
+    hposAssertSame([0, 1234], array_column($requests[0]['items'], 'unitPrice'), 'Send the discounted prices.');
+    $order = wc_get_order($orderId);
+    hposAssertSame('hpos-session-attempt-b-' . $orderId, $order->get_meta(WC_Payment_Gateway_App_Checkout_Attempt::META_KEY, true), 'Persist the real checkout attempt.');
 
     $staleBeforePaymentTransactionId = 'hpos-before-payment-attempt-a-' . $orderId;
     $staleBeforePaymentPayload = array(
