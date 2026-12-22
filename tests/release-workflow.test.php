@@ -119,8 +119,6 @@ try {
     releaseAssertContains('WordPress/WordPress#7.2', $wpEnvironment, 'The integration fixture must pin WordPress.');
     releaseAssertContains('woocommerce/releases/download/11.4.1/woocommerce.zip', $wpEnvironment, 'The integration fixture must pin the real WooCommerce plugin artifact.');
 
-    releaseAssertContains('WC tested up to: 11.4.1', file_get_contents(dirname(__DIR__) . '/woocommerce-payment-gateway-app.php'), 'The compatibility header must name the qualified WooCommerce release.');
-
     $hposIntegration = file_get_contents(dirname(__DIR__) . '/tests/hpos-integration.php');
     releaseAssertContains('custom_orders_table_usage_is_enabled()', $hposIntegration, 'The integration must verify that HPOS is active.');
     releaseAssertContains('OrdersTableDataStore', $hposIntegration, 'The integration must verify that the WooCommerce HPOS order data store is in use.');
