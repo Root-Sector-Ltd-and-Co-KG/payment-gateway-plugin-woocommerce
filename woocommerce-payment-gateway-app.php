@@ -9,7 +9,7 @@
  * Author: Root Sector Ltd. & Co. KG
  * Author URI: https://root-sector.com
  * WC requires at least: 9.2
- * WC tested up to: 11.3.2
+ * WC tested up to: 11.4.1
  * License: GPLv3
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  */
