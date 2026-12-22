@@ -248,16 +248,18 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
 
     public static function customerAmountError(InvalidArgumentException $error, $currency)
     {
-        $reasons = array(
-            'Invalid checkout item quantity.' => 'an item quantity is invalid',
-            'Checkout items do not match the declared total.' => 'the item amounts do not match the order total',
-            'Checkout amount is below the minimum.' => 'the order total is below the gateway minimum',
-        );
-        if ($error->getMessage() === 'Checkout amount is below the minimum.') {
-            $reasons[$error->getMessage()] .= ' of ' . number_format(50 / (10 ** self::digits($currency)), self::digits($currency), '.', '') . ' ' . $currency;
+        switch ($error->getMessage()) {
+            case 'Invalid checkout item quantity.':
+                return __('Payment cannot be started because an item quantity is invalid. Please contact support.', 'woo-payment-gateway-app');
+            case 'Checkout items do not match the declared total.':
+                return __('Payment cannot be started because the item amounts do not match the order total. Please contact support.', 'woo-payment-gateway-app');
+            case 'Checkout amount is below the minimum.':
+                $minimum = number_format(50 / (10 ** self::digits($currency)), self::digits($currency), '.', '') . ' ' . $currency;
+                // translators: %s is the minimum checkout amount including the currency.
+                return sprintf(__('Payment cannot be started because the order total is below the gateway minimum of %s. Please contact support.', 'woo-payment-gateway-app'), $minimum);
+            default:
+                return __('Payment cannot be started because the item prices cannot be represented exactly in the selected currency. Please contact support.', 'woo-payment-gateway-app');
         }
-        $reason = isset($reasons[$error->getMessage()]) ? $reasons[$error->getMessage()] : 'the item prices cannot be represented exactly in the selected currency';
-        return 'Payment cannot be started because ' . $reason . '. Please contact support.';
     }
 
     public static function hasFreeProducts(array $data)
@@ -1298,7 +1300,7 @@ function init_woocommerce_payment_gateway_app()
 
                 if ($response_code === 400 && $error_context['code'] === 'VALIDATION_ERROR'
                     && WC_Payment_Gateway_App_Checkout_Amounts::hasFreeProducts($hashData)) {
-                    $error_message .= ' This order includes free products. Please ask the merchant to check the order data and update the Payment Gateway server if it does not support free products.';
+                    $error_message .= ' ' . __('This order includes free products. Please ask the merchant to check the order data and update the Payment Gateway server if it does not support free products.', 'woo-payment-gateway-app');
                 }
                 wc_add_notice(__('Payment session creation failed. Error: ', 'woo-payment-gateway-app') . $error_message, 'error');
 
