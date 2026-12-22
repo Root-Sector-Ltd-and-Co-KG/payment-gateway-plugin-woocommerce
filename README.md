@@ -194,6 +194,10 @@ The WordPress test environment uses scoped npm overrides for patched versions of
 
 == Upgrade Notice ==
 
+= 1.2.4 =
+
+Upgrade the Payment Gateway server before using free items. Gateway 6.1.0 and earlier reject zero unit prices.
+
 = 1.2.2 =
 
 Fixes amounts for currencies without two decimals (for example JPY and KWD), which earlier versions sent multiplied by 100. Update before accepting payments in those currencies. With item passing enabled, orders whose items cannot represent the total exactly now stop at checkout instead of being adjusted silently.
@@ -206,6 +210,13 @@ sites continue working during the bounded migration window; no automatic
 downgrade from v2 is supported.
 
 == Changelog ==
+
+= 1.2.4 =
+
+- Upgrade the Payment Gateway server before using free items. Gateway 6.1.0 and earlier reject zero unit prices.
+- With **Pass Items** enabled, a paid order can include free or fully discounted products. Their descriptions and quantities are preserved, including orders where only shipping is payable.
+- Checkout explains invalid amounts and quantities, including totals below 50 minor units. A rejected checkout is never automatically retried without its items.
+- Tested with WooCommerce 11.4.1 and High-Performance Order Storage (HPOS).
 
 = 1.2.3 =
 
