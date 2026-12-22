@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 function sha256(body) {
@@ -57,9 +58,12 @@ function indexAssets(release, expectedNames) {
 }
 
 function validateReleaseMetadata(release, expected, label) {
+  if (!release) throw new Error(`${label} release missing from GitHub response`);
+  if (!Number.isSafeInteger(release.id) || release.id <= 0 || release.id !== expected.id) {
+    throw new Error(`${label} release identity is invalid or changed`);
+  }
   if (
-    !release
-    || release.tagName !== expected.version
+    release.tagName !== expected.version
     || release.title !== expected.title
     || release.body !== expected.notes
     || release.prerelease !== false
@@ -107,13 +111,24 @@ export async function publishPluginRelease({
   if (release && release.draft !== true) {
     throw new Error(`Published release ${version} is immutable and must be refused`);
   }
-  if (!release) {
-    await github.createDraftRelease({ tagName: version, title, notes });
-    release = await github.getRelease(version);
+  const creating = release === null;
+  if (creating) {
+    release = await github.createDraftRelease({ tagName: version, title, notes });
   }
-  validateReleaseMetadata(release, { version, title, notes, draft: true }, "Draft");
+  const draft = { id: release?.id, version, title, notes, draft: true };
+  validateReleaseMetadata(release, draft, creating ? "Created draft" : "Draft");
+  if (creating) {
+    // The paginated list can lag a successful POST. Only retry confirmed absence.
+    release = await github.getRelease(version);
+    for (const waitMs of [500, 1000, 2000]) {
+      if (release !== null) break;
+      await delay(waitMs);
+      release = await github.getRelease(version);
+    }
+    validateReleaseMetadata(release, draft, "Draft");
+  }
 
-  let indexed = indexAssets(release, expectedNames);
+  const indexed = indexAssets(release, expectedNames);
   for (const local of expected) {
     const remote = indexed.get(local.name);
     if (remote) await validateRemoteAsset(github, remote, local);
@@ -130,14 +145,18 @@ export async function publishPluginRelease({
   }
 
   release = await github.getRelease(version);
-  validateReleaseMetadata(release, { version, title, notes, draft: true }, "Draft");
+  validateReleaseMetadata(release, draft, "Draft");
   await validateExactAssets(github, release, expected, expectedNames);
+  if (await github.resolveTag(version) !== sourceRevision) {
+    throw new Error("Release tag no longer targets the validated source");
+  }
 
-  const published = await github.publishRelease(release.id, { title, notes });
-  validateReleaseMetadata(published, { version, title, notes, draft: false }, "Published");
+  const expectedRelease = { ...draft, draft: false };
+  const published = await github.publishRelease(draft.id, { title, notes });
+  validateReleaseMetadata(published, expectedRelease, "Published");
 
   const finalRelease = await github.getRelease(version);
-  validateReleaseMetadata(finalRelease, { version, title, notes, draft: false }, "Final");
+  validateReleaseMetadata(finalRelease, expectedRelease, "Final");
   await validateExactAssets(github, finalRelease, expected, expectedNames);
 }
 
@@ -238,7 +257,7 @@ export function createGitHubClient(repository, executable = "gh") {
       return mapRelease(matches[0] || null);
     },
     async createDraftRelease({ tagName, title, notes }) {
-      return api(
+      return mapRelease(api(
         ["api", "--method", "POST", `repos/${repository}/releases`, "--input", "-"],
         {
           input: JSON.stringify({
@@ -249,7 +268,7 @@ export function createGitHubClient(repository, executable = "gh") {
             prerelease: false,
           }),
         },
-      );
+      ));
     },
     async uploadAsset({ tagName, name, path: filePath }) {
       execFileSync(
