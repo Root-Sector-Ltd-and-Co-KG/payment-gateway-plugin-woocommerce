@@ -52,6 +52,14 @@ only a single gateway at checkout. Orders stay in sync via secure webhooks.
 
 4. Click **Save changes**. You are ready to accept payments!
 
+== Free products and gateway upgrades ==
+
+When **Pass Items** is enabled, an order can include free or fully discounted products alongside paid products or paid shipping. Free products keep their names and quantities. The order total must meet the gateway minimum of 50 currency minor units, such as EUR 0.50, JPY 50 or KWD 0.050. A completely free order does not start a payment.
+
+Upgrade the Payment Gateway server to a release supporting free checkout products before installing this plugin change. Earlier servers reject zero unit prices. The plugin gives upgrade guidance after a validation rejection and sends only one checkout request. It does not remove products, change their amounts or retry automatically. Existing paid-only orders retain their payload format. No historic orders or issued invoices are rewritten.
+
+Amounts smaller than the currency can represent, invalid quantities and item sums that differ from the order total still stop checkout with a reason. Check the source order and server version before starting a new payment. Disabling item forwarding removes all line details from the gateway and can change tax classification, so it is not a substitute for upgrading.
+
 == Webhook (IPN) ==
 
 The plugin registers a webhook endpoint automatically at:
