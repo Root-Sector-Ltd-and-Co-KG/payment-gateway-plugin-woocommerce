@@ -95,6 +95,7 @@ if (method === "GET" && endpoint?.includes("/releases/tags/")) {
 function fakeGitHub({
   tag = null,
   release = null,
+  draftReads = [],
   failUploadName = null,
   publishError = null,
   publishResponseOverrides = {},
@@ -119,6 +120,12 @@ function fakeGitHub({
     async getRelease() {
       calls.push("get-release");
       if (!currentRelease) return null;
+      if (!published && draftReads.length) {
+        const next = draftReads.shift();
+        if (next instanceof Error) throw next;
+        if (next === null) return null;
+        return { ...structuredClone(currentRelease), ...next };
+      }
       return structuredClone(
         published ? { ...currentRelease, ...finalReadbackOverrides } : currentRelease,
       );
@@ -191,12 +198,102 @@ test("creates a draft, reads back every exact asset, then publishes", async (t) 
     "download:plugin.zip",
     "download:plugin.zip.sha256",
     "download:plugin-release-validation.json",
+    "resolve-tag",
     "publish",
     "get-release",
     "download:plugin.zip",
     "download:plugin.zip.sha256",
     "download:plugin-release-validation.json",
   ]);
+});
+
+test("rechecks a temporarily absent new draft without repeating any writes", async (t) => {
+  const { root, files } = fixture();
+  t.after(() => rmSync(root, { recursive: true }));
+  const github = fakeGitHub({ draftReads: [null, null] });
+  await run(files, github);
+  const writes = github.calls.filter((call) => /^(create-|upload:|publish$)/.test(call));
+  assert.deepEqual(writes, [
+    "create-tag", "create-draft", ...files.map(({ name }) => `upload:${name}`), "publish",
+  ]);
+});
+
+test("reports a missing draft after a bounded readback without uploading or recreating it", async (t) => {
+  const { root, files } = fixture();
+  t.after(() => rmSync(root, { recursive: true }));
+  const github = fakeGitHub({ tag: sourceRevision, draftReads: Array(5).fill(null) });
+  await assert.rejects(() => run(files, github), /draft release missing/i);
+  assert.deepEqual(github.calls, [
+    "resolve-tag", "get-release", "create-draft", "get-release", "get-release", "get-release", "get-release",
+  ]);
+});
+
+test("stops immediately on a conflicting draft or an uncertain read", async (t) => {
+  const { root, files } = fixture();
+  t.after(() => rmSync(root, { recursive: true }));
+  for (const [response, error] of [
+    [{ id: 51 }, /draft release identity/i],
+    [{ tagName: "1.2.1" }, /draft release metadata/i],
+    [{ body: "Release notes\n" }, /draft release metadata/i],
+    [{ draft: false }, /draft release metadata/i],
+    [new Error("listing failed"), /listing failed/],
+  ]) {
+    const github = fakeGitHub({ tag: sourceRevision, draftReads: [response] });
+    await assert.rejects(() => run(files, github), error);
+    assert.deepEqual(github.calls, ["resolve-tag", "get-release", "create-draft", "get-release"]);
+  }
+});
+
+test("an uncertain draft creation is never repeated and a later run can resume", async (t) => {
+  const { root, files } = fixture();
+  t.after(() => rmSync(root, { recursive: true }));
+  const github = fakeGitHub({ tag: sourceRevision });
+  const create = github.createDraftRelease;
+  github.createDraftRelease = async (input) => {
+    await create(input);
+    throw new Error("lost create response");
+  };
+  await assert.rejects(() => run(files, github), /lost create response/);
+  assert.deepEqual(github.calls, ["resolve-tag", "get-release", "create-draft"]);
+  await run(files, github);
+  assert.equal(github.calls.filter((call) => call === "create-draft").length, 1);
+  assert.ok(github.calls.includes("publish"));
+});
+
+test("requires a valid matching creation response before reading or uploading", async (t) => {
+  const { root, files } = fixture();
+  t.after(() => rmSync(root, { recursive: true }));
+  for (const [response, error] of [
+    [draftRelease({ id: 0 }), /release identity/i],
+    [draftRelease({ title: "Unknown" }), /release metadata/i],
+  ]) {
+    const github = fakeGitHub({ tag: sourceRevision });
+    const create = github.createDraftRelease;
+    github.createDraftRelease = async (input) => {
+      await create(input);
+      return response;
+    };
+    await assert.rejects(() => run(files, github), error);
+    assert.deepEqual(github.calls, ["resolve-tag", "get-release", "create-draft"]);
+  }
+});
+
+test("refuses a wrong source and rechecks the tag and draft identity before publishing", async (t) => {
+  const { root, files } = fixture();
+  t.after(() => rmSync(root, { recursive: true }));
+  const wrong = fakeGitHub({ tag: "b".repeat(40) });
+  await assert.rejects(() => run(files, wrong), /existing tag/i);
+  assert.deepEqual(wrong.calls, ["resolve-tag"]);
+
+  const moved = fakeGitHub({ tag: sourceRevision });
+  const resolveTag = moved.resolveTag;
+  moved.resolveTag = async () => moved.calls.includes("create-draft") ? "b".repeat(40) : resolveTag();
+  await assert.rejects(() => run(files, moved), /tag.*source/i);
+  assert.ok(!moved.calls.includes("publish"));
+
+  const replaced = fakeGitHub({ release: draftRelease(), tag: sourceRevision, draftReads: [{}, { id: 51 }] });
+  await assert.rejects(() => run(files, replaced), /draft release identity/i);
+  assert.ok(!replaced.calls.includes("publish"));
 });
 
 test("resumes a partial draft by retaining a verified asset and uploading only missing names", async (t) => {
@@ -261,6 +358,8 @@ test("fails closed on publish failure or mismatched publish response", async (t)
 
   const mismatched = fakeGitHub({ publishResponseOverrides: { title: "Wrong title" } });
   await assert.rejects(() => run(files, mismatched), /published release metadata/i);
+  const replaced = fakeGitHub({ publishResponseOverrides: { id: 51 } });
+  await assert.rejects(() => run(files, replaced), /published release identity/i);
 });
 
 test("fails closed when final release metadata or asset readback changes", async (t) => {
@@ -269,6 +368,8 @@ test("fails closed when final release metadata or asset readback changes", async
 
   const wrongMetadata = fakeGitHub({ finalReadbackOverrides: { body: "Wrong body" } });
   await assert.rejects(() => run(files, wrongMetadata), /final release metadata/i);
+  const replaced = fakeGitHub({ finalReadbackOverrides: { id: 51 } });
+  await assert.rejects(() => run(files, replaced), /final release identity/i);
 
   const wrongAsset = fakeGitHub({
     finalReadbackOverrides: {
@@ -314,13 +415,14 @@ test("GitHub adapter reads back a newly created draft through the paginated rele
   const gh = fakeGh(t, { pages: [[], []] });
   const github = createGitHubClient("owner/plugin", gh.executable);
 
-  await github.createDraftRelease({
+  const created = await github.createDraftRelease({
     tagName: "1.2.0",
     title: "Plugin 1.2.0",
     notes: "Release notes",
   });
 
-  assert.deepEqual(await github.getRelease("1.2.0"), draftRelease({ id: 99 }));
+  assert.deepEqual(created, draftRelease({ id: 99 }));
+  assert.deepEqual(await github.getRelease("1.2.0"), created);
   const calls = gh.calls();
   assert.equal(calls.length, 3);
   assert.ok(calls[2].includes("--paginate"));

@@ -71,6 +71,16 @@ test("Woo PR validation proves the checked-out source against authoritative HPOS
   assert.equal((prWorkflow.match(/uses: actions\/checkout@/g) ?? []).length, 1, "HPOS must use the same checkout as PR validation");
 });
 
+test("HPOS commands have a bounded PHP budget before WordPress bootstrap", () => {
+  for (const source of [validateJob, prWorkflow]) {
+    const commands = source.split("\n").filter((line) => /npm run wp-env -- run cli /.test(line));
+    assert.equal(commands.length, 3);
+    for (const command of commands) {
+      assert.match(command, /run cli php -d memory_limit=512M \/usr\/local\/bin\/wp /);
+    }
+  }
+});
+
 test("every action in Woo release-control workflows is pinned to a reviewed commit", () => {
   const actionLines = `${workflow}\n${prWorkflow}`.split("\n").filter((line) => /\buses:/.test(line));
   assert.ok(actionLines.length > 0);

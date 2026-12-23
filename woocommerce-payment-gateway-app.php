@@ -9,7 +9,7 @@
  * Author: Root Sector Ltd. & Co. KG
  * Author URI: https://root-sector.com
  * WC requires at least: 9.2
- * WC tested up to: 11.3.2
+ * WC tested up to: 11.4.1
  * License: GPLv3
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -143,7 +143,7 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
         return $result === '' ? '0' : ($leftNegative ? '-' : '') . $result;
     }
 
-    public static function appendLine(array &$items, $description, $quantity, $amount, $type)
+    public static function appendLine(array &$items, $description, $quantity, $amount, $type, $freeProduct = false)
     {
         if (!preg_match('/\A[1-9][0-9]*\z/', (string)$quantity)
             || strlen((string)$quantity) > strlen((string)PHP_INT_MAX)
@@ -153,9 +153,10 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
         $quantity = (int)$quantity;
         $unit = intdiv($amount, $quantity);
         $remainder = abs($amount % $quantity);
-        // The API requires positive units (negative for discounts). Never invent
-        // a quantity or change a product/tax total to make an invalid line fit.
-        if (($type === 'discount' && $unit >= 0) || ($type !== 'discount' && $unit <= 0)) {
+        // Free products are explicit zero totals. A rounded fractional price
+        // or a partly paid multi-unit line must retain the existing checks.
+        $freeProduct = $freeProduct && $amount === 0 && in_array($type, array('goods', 'digital_service'), true);
+        if (($type === 'discount' && $unit >= 0) || ($type !== 'discount' && ($unit < 0 || ($unit === 0 && !$freeProduct)))) {
             throw new InvalidArgumentException('Checkout item cannot be represented in minor units.');
         }
         $items[] = array('description' => $description, 'quantity' => $quantity - $remainder, 'unitPrice' => $unit, 'itemType' => $type);
@@ -164,14 +165,17 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
         }
     }
 
-    private static function appendAllocatedLine(array &$items, array $line, $amount)
+    private static function appendAllocatedLine(array &$items, array $line, $amount, $currency)
     {
         // Only explicitly optional, single-unit checkout components may vanish
-        // at zero. Product lines retain appendLine's strict price/quantity rules.
+        // at zero. Free products remain in the item list with their quantities.
         if ($amount === 0 && $line['quantity'] === 1 && isset($line['omitIfZero']) && $line['omitIfZero'] === true) {
             return;
         }
-        self::appendLine($items, $line['description'], $line['quantity'], $amount, $line['itemType']);
+        $freeProduct = $amount === 0 && in_array($line['itemType'], array('goods', 'digital_service'), true)
+            && self::sumMinorUnits($line['values'], $currency, 'floor') === 0
+            && self::sumMinorUnits($line['values'], $currency, 'ceil') === 0;
+        self::appendLine($items, $line['description'], $line['quantity'], $amount, $line['itemType'], $freeProduct);
     }
 
     public static function buildItems(array $lines, $amount, $currency)
@@ -187,9 +191,10 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
         foreach ($lines as $index => $line) {
             $candidate = array();
             try {
-                self::appendAllocatedLine($candidate, $line, $rounded[$index]);
+                self::appendAllocatedLine($candidate, $line, $rounded[$index], $currency);
                 continue;
             } catch (InvalidArgumentException $error) {
+                if ($error->getMessage() === 'Invalid checkout item quantity.') { throw $error; }
                 $needsReconciliation = true;
             }
             // A fractional line may round to zero while its ceiling is valid.
@@ -199,12 +204,12 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
                 $alternative = self::sumMinorUnits($line['values'], $currency, $direction);
                 $candidate = array();
                 try {
-                    self::appendAllocatedLine($candidate, $line, $alternative);
+                    self::appendAllocatedLine($candidate, $line, $alternative, $currency);
                     $rounded[$index] = $alternative;
                     $valid = true;
                     break;
                 } catch (InvalidArgumentException $error) {
-                    // The other bound may be representable; true zero never is.
+                    // The other bound may be representable.
                 }
             }
             if (!$valid) { throw new InvalidArgumentException('Unrepresentable checkout item.'); }
@@ -222,7 +227,7 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
             if ($alternative !== $rounded[$index]) {
                 $candidate = array();
                 try {
-                    self::appendAllocatedLine($candidate, $line, $alternative);
+                    self::appendAllocatedLine($candidate, $line, $alternative, $currency);
                 } catch (InvalidArgumentException $error) {
                     continue; // Try another fractional line; never introduce a zero-priced unit.
                 }
@@ -235,10 +240,34 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
         if ($difference !== 0) { throw new InvalidArgumentException('Unrepresentable checkout rounding.'); }
         $items = array();
         foreach ($lines as $index => $line) {
-            self::appendAllocatedLine($items, $line, $rounded[$index]);
+            self::appendAllocatedLine($items, $line, $rounded[$index], $currency);
         }
         self::validateTotal($items, $amount);
         return $items;
+    }
+
+    public static function customerAmountError(InvalidArgumentException $error, $currency)
+    {
+        switch ($error->getMessage()) {
+            case 'Invalid checkout item quantity.':
+                return __('Payment cannot be started because an item quantity is invalid. Please contact support.', 'woo-payment-gateway-app');
+            case 'Checkout items do not match the declared total.':
+                return __('Payment cannot be started because the item amounts do not match the order total. Please contact support.', 'woo-payment-gateway-app');
+            case 'Checkout amount is below the minimum.':
+                $minimum = number_format(50 / (10 ** self::digits($currency)), self::digits($currency), '.', '') . ' ' . $currency;
+                // translators: %s is the minimum checkout amount including the currency.
+                return sprintf(__('Payment cannot be started because the order total is below the gateway minimum of %s. Please contact support.', 'woo-payment-gateway-app'), $minimum);
+            default:
+                return __('Payment cannot be started because the item prices cannot be represented exactly in the selected currency. Please contact support.', 'woo-payment-gateway-app');
+        }
+    }
+
+    public static function hasFreeProducts(array $data)
+    {
+        foreach (isset($data['items']) ? $data['items'] : array() as $item) {
+            if ($item['unitPrice'] === 0 && in_array($item['itemType'], array('goods', 'digital_service'), true)) { return true; }
+        }
+        return false;
     }
 
     public static function validateTotal(array $items, $amount)
@@ -1146,7 +1175,7 @@ function init_woocommerce_payment_gateway_app()
             try {
                 $currency = WC_Payment_Gateway_App_Checkout_Amounts::currency($order->get_currency());
                 $amount = WC_Payment_Gateway_App_Checkout_Amounts::minorUnits($order->get_total(), $currency);
-                if ($amount <= 0) { throw new InvalidArgumentException('Invalid checkout amount.'); }
+                if ($amount < 50) { throw new InvalidArgumentException('Checkout amount is below the minimum.'); }
                 $hashData = array(
                     'amount' => $amount,
                     'currency' => $currency,
@@ -1213,7 +1242,7 @@ function init_woocommerce_payment_gateway_app()
                     $hashData['items'] = WC_Payment_Gateway_App_Checkout_Amounts::buildItems($lines, $amount, $currency);
                 }
             } catch (InvalidArgumentException $error) {
-                wc_add_notice(__('Payment cannot be started because the order amounts cannot be represented exactly. Please contact support.', 'woo-payment-gateway-app'), 'error');
+                wc_add_notice(WC_Payment_Gateway_App_Checkout_Amounts::customerAmountError($error, isset($currency) ? $currency : ''), 'error');
                 return array('result' => 'failure');
             }
 
@@ -1269,9 +1298,9 @@ function init_woocommerce_payment_gateway_app()
                     __('Payment session creation failed due to an unexpected error.', 'woo-payment-gateway-app')
                 );
 
-                // Check for the specific rounding error and provide a more user-friendly message.
-                if (strpos($error_message, 'sum of item amounts') !== false && strpos($error_message, 'does not match total amount') !== false) {
-                    $error_message = __('The total amount of the items does not match the order total. This can be caused by a rounding difference. Please contact support for assistance.', 'woo-payment-gateway-app');
+                if ($response_code === 400 && $error_context['code'] === 'VALIDATION_ERROR'
+                    && WC_Payment_Gateway_App_Checkout_Amounts::hasFreeProducts($hashData)) {
+                    $error_message .= ' ' . __('This order includes free products. Please ask the merchant to check the order data and update the Payment Gateway server if it does not support free products.', 'woo-payment-gateway-app');
                 }
                 wc_add_notice(__('Payment session creation failed. Error: ', 'woo-payment-gateway-app') . $error_message, 'error');
 

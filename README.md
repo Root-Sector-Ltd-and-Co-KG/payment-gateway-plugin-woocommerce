@@ -52,6 +52,14 @@ only a single gateway at checkout. Orders stay in sync via secure webhooks.
 
 4. Click **Save changes**. You are ready to accept payments!
 
+== Free products and gateway upgrades ==
+
+When **Pass Items** is enabled, an order can include free or fully discounted products alongside paid products or paid shipping. Free products keep their names and quantities. The order total must meet the gateway minimum of 50 currency minor units, such as EUR 0.50, JPY 50 or KWD 0.050. A completely free order does not start a payment.
+
+Upgrade the Payment Gateway server to a release supporting free checkout products before installing this plugin change. Earlier servers reject zero unit prices. The plugin gives upgrade guidance after a validation rejection and sends only one checkout request. It does not remove products, change their amounts or retry automatically. Existing paid-only orders retain their payload format. No historic orders or issued invoices are rewritten.
+
+Amounts smaller than the currency can represent, invalid quantities and item sums that differ from the order total still stop checkout with a reason. Check the source order and server version before starting a new payment. Disabling item forwarding removes all line details from the gateway and can change tax classification, so it is not a substitute for upgrading.
+
 == Webhook (IPN) ==
 
 The plugin registers a webhook endpoint automatically at:
@@ -186,6 +194,10 @@ The WordPress test environment uses scoped npm overrides for patched versions of
 
 == Upgrade Notice ==
 
+= 1.2.4 =
+
+Upgrade the Payment Gateway server before using free items. Gateway 6.1.0 and earlier reject zero unit prices.
+
 = 1.2.2 =
 
 Fixes amounts for currencies without two decimals (for example JPY and KWD), which earlier versions sent multiplied by 100. Update before accepting payments in those currencies. With item passing enabled, orders whose items cannot represent the total exactly now stop at checkout instead of being adjusted silently.
@@ -198,6 +210,13 @@ sites continue working during the bounded migration window; no automatic
 downgrade from v2 is supported.
 
 == Changelog ==
+
+= 1.2.4 =
+
+- Upgrade the Payment Gateway server before using free items. Gateway 6.1.0 and earlier reject zero unit prices.
+- With **Pass Items** enabled, a paid order can include free or fully discounted products. Their descriptions and quantities are preserved, including orders where only shipping is payable.
+- Checkout explains invalid amounts and quantities, including totals below 50 minor units. A rejected checkout is never automatically retried without its items.
+- Tested with WooCommerce 11.4.1 and High-Performance Order Storage (HPOS).
 
 = 1.2.3 =
 

@@ -115,12 +115,12 @@ jobs:
       - name: Enable authoritative HPOS storage
         working-directory: payment-gateway-plugin-woocommerce
         run: |
-          npm run wp-env -- run cli wp option update woocommerce_custom_orders_table_enabled yes
-          npm run wp-env -- run cli wp option update woocommerce_custom_orders_table_data_sync_enabled no
+          npm run wp-env -- run cli php -d memory_limit=512M /usr/local/bin/wp option update woocommerce_custom_orders_table_enabled yes
+          npm run wp-env -- run cli php -d memory_limit=512M /usr/local/bin/wp option update woocommerce_custom_orders_table_data_sync_enabled no
 
       - name: Verify durable IPN v2 behavior through WooCommerce HPOS
         working-directory: payment-gateway-plugin-woocommerce
-        run: npm run wp-env -- run cli wp eval-file wp-content/plugins/payment-gateway-plugin-woocommerce/tests/hpos-integration.php
+        run: npm run wp-env -- run cli php -d memory_limit=512M /usr/local/bin/wp eval-file wp-content/plugins/payment-gateway-plugin-woocommerce/tests/hpos-integration.php
 
       - name: Stop WordPress
         if: ${{ always() && steps.admit_source.outcome == 'success' }}

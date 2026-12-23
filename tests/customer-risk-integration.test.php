@@ -281,11 +281,11 @@ foreach (array('included', 'separate') as $mode) {
     integrationAssert(array_sum($totals) === 1250 && $totals['discount'] === -50 && $totals['shipping'] === ($mode === 'included' ? 240 : 200), 'Fees, discounts and shipping must retain their meanings.');
     integrationAssert(($totals['tax'] ?? 0) === ($mode === 'included' ? 0 : 200), 'Separate tax must remain exact and included tax must not be duplicated.');
 }
-$order = new AmountTestOrder(); $order->total = 0.01; $order->items = array(new AmountTestItem('0.01', '0', 3));
+$order = new AmountTestOrder(); $order->total = 1.01; $order->items = array(new AmountTestItem('0.01', '0', 3), new AmountTestItem('1.00'));
 [$result, $payload] = amountCheckout($order);
 integrationAssert($result['result'] === 'failure' && $payload === null && count($GLOBALS['gateway_notices']) === 1, 'Unrepresentable positive unit prices must fail visibly before sending.');
 [$result, $payload] = amountCheckout($order, 'included', false);
-integrationAssert($result['result'] === 'success' && $payload['amount'] === 1 && !isset($payload['items']), 'Merchant can explicitly disable item forwarding without changing the order amount.');
+integrationAssert($result['result'] === 'success' && $payload['amount'] === 101 && !isset($payload['items']), 'Merchant can explicitly disable item forwarding without changing the order amount.');
 $order->total = 10; $order->items = array(new AmountTestItem('9.00'));
 [$result, $payload] = amountCheckout($order);
 integrationAssert($result['result'] === 'failure' && $payload === null, 'A genuine line/order mismatch must not alter a product or tax amount.');
@@ -358,13 +358,8 @@ foreach (array(array('1.004', '2.004', 3.00, array(100, 200)), array('0.004', '1
     integrationAssert($prices === array_column($payload['items'], 'unitPrice'), 'Preserve balanced lines or choose valid floor/ceil prices.');
     integrationAssert(array(1, 1) === array_column($payload['items'], 'quantity'), 'Do not invent items or change quantities.');
 }
-$order = new AmountTestOrder(); $order->total = 1.01;
-$order->items = array(new AmountTestItem('0'), new AmountTestItem('1.01'));
-[$result, $payload] = amountCheckout($order);
-integrationAssert($result['result'] === 'failure' && $payload === null, 'A true zero line has no valid positive floor/ceil and must still fail.');
-
 // Preserve optional decimal rows until allocation; they may legitimately remain
-// absent when allocated zero, unlike an ordinary product's strict positive price.
+// absent when allocated zero. Free products remain in the payload.
 foreach (array('shipping', 'fee', 'negative_fee', 'separate_tax', 'included_item_tax', 'shipping_tax') as $kind) {
     $order = new AmountTestOrder();
     $order->total = $kind === 'negative_fee' ? 1.00 : 1.01;
@@ -404,3 +399,52 @@ foreach (array('included', 'separate') as $mode) {
     integrationAssert($result['result'] === 'success' && count($payload['items']) === 1, 'True-zero shipping, fee and separate-tax rows must stay absent.');
 }
 echo "WooCommerce optional decimal amount allocation: PASS\n";
+
+// PG-776 keeps free or fully discounted products as source order lines.
+foreach (array('included', 'separate') as $mode) {
+    foreach (array(false, true) as $reverse) {
+        $order = new AmountTestOrder(); $order->total = 12.50;
+        $order->items = array(new AmountTestItem('0.00', '0', 2, false, 'Gift'), new AmountTestItem('8.40', '1.60', 1, true, 'Paid'), new AmountTestItem('0.00', '0', 3, true, 'Fully discounted'));
+        if ($reverse) { $order->items = array_reverse($order->items); }
+        $order->shipping = '2.00'; $order->shippingTax = '0.50'; $order->tax = '2.10';
+        [$result, $payload] = amountCheckout($order, $mode);
+        integrationAssert($result['result'] === 'success' && $payload['amount'] === 1250, 'Mixed order keeps its full amount in both tax modes.');
+        $source = array_slice($payload['items'], 0, 3);
+        integrationAssert(array_column($source, 'description') === array_map(fn($i) => $i->name, $order->items), 'Product order and labels survive.');
+        integrationAssert(array_column($source, 'quantity') === array_map(fn($i) => $i->quantity, $order->items), 'Free product quantities survive.');
+        integrationAssert($source[0]['unitPrice'] === 0 && $source[2]['unitPrice'] === 0, 'Free products keep their zero price.');
+    }
+}
+// A free product may have paid shipping as the entire charge.
+$order = new AmountTestOrder(); $order->total = 2.00;
+$order->items = array(new AmountTestItem('0', '0', 2)); $order->shipping = '2.00';
+[$result, $payload] = amountCheckout($order);
+integrationAssert($result['result'] === 'success' && array_column($payload['items'], 'unitPrice') === array(0, 200), 'Paid shipping and free products form a valid checkout.');
+foreach (array(true, false) as $forward) {
+    foreach (array(array('EUR', 0.49, false), array('EUR', 0.50, true), array('JPY', 49, false), array('JPY', 50, true), array('KWD', 0.049, false), array('KWD', 0.050, true), array('EUR', 0, false)) as [$currency, $total, $ok]) {
+        $order = new AmountTestOrder(); $order->currency = $currency; $order->total = $total;
+        $order->items = array(new AmountTestItem((string)$total));
+        [$result, $payload] = amountCheckout($order, 'included', $forward);
+        integrationAssert(($result['result'] === 'success') === $ok, 'Minimum follows minor units with forwarding on or off.');
+        if (!$ok) { integrationAssert(str_contains($GLOBALS['gateway_notices'][0][1], 'minimum'), 'Minimum failure is actionable.'); }
+    }
+}
+foreach (array(array('1.00', 0, 'quantity'), array('0.004', 1, 'represented'), array('0.01', 3, 'represented')) as [$line, $qty, $message]) {
+    $order = new AmountTestOrder(); $order->total = $line === '0.01' ? 1.01 : 1.00;
+    $order->items = array(new AmountTestItem($line, '0', $qty), new AmountTestItem('1.00'));
+    [$result, $payload] = amountCheckout($order);
+    integrationAssert($result['result'] === 'failure' && $payload === null && str_contains($GLOBALS['gateway_notices'][0][1], $message), 'Invalid inputs retain useful failure reasons.');
+}
+$order = new AmountTestOrder(); $order->total = 10;
+$order->items = array(new AmountTestItem('9.00'));
+[$result] = amountCheckout($order);
+integrationAssert(str_contains($GLOBALS['gateway_notices'][0][1], 'do not match'), 'Total mismatch is explained.');
+$order->items = array(new AmountTestItem('10.00'), new AmountTestItem('0'));
+amountCheckout($order);
+$GLOBALS['gateway_requests'] = array(); $GLOBALS['gateway_notices'] = array();
+$GLOBALS['gateway_response'] = array('response' => array('code' => 400), 'body' => '{"code":"VALIDATION_ERROR","requestId":"compat-reference","message":"private-server-detail"}');
+$result = (new WooCommerce_Payment_Gateway_App())->process_payment(42);
+integrationAssert($result['result'] === 'failure' && count($GLOBALS['gateway_requests']) === 1, 'Older gateway rejection never triggers a retry.');
+$notice = $GLOBALS['gateway_notices'][0][1];
+integrationAssert(str_contains($notice, 'update the Payment Gateway server') && str_contains($notice, 'compat-reference') && !str_contains($notice, 'private-server-detail'), 'Mixed-order validation failure gives safe upgrade guidance.');
+echo "WooCommerce free product checkout: PASS\n";
