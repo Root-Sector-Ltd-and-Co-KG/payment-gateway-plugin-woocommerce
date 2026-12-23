@@ -53,7 +53,8 @@ test("Woo publication fetches release-control history before validating its pinn
 
 test("Woo PR validation proves the checked-out source against authoritative HPOS", () => {
   const checkout = prWorkflow.indexOf("Checkout pull request source");
-  const setupNode = prWorkflow.indexOf("Set up Node.js for HPOS");
+  const setupNode = prWorkflow.indexOf("Set up Node.js");
+  const nodeTests = prWorkflow.indexOf("node --test");
   const install = prWorkflow.indexOf("npm ci");
   const start = prWorkflow.indexOf("npm run wp-env -- start");
   const enable = prWorkflow.indexOf("woocommerce_custom_orders_table_enabled yes");
@@ -61,15 +62,12 @@ test("Woo PR validation proves the checked-out source against authoritative HPOS
   const integration = prWorkflow.indexOf("wp eval-file wp-content/plugins/payment-gateway-plugin-woocommerce/tests/hpos-integration.php");
   const stop = prWorkflow.indexOf("npm run wp-env -- stop");
 
-  assert.ok(checkout >= 0 && setupNode > checkout && install > setupNode && start > install);
+  assert.ok(checkout >= 0 && setupNode > checkout && nodeTests > setupNode && install > nodeTests && start > install);
   assert.ok(enable > start && disableSync > enable && integration > disableSync && stop > integration);
   assert.match(prWorkflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   assert.match(prWorkflow, /actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce\s+#\s+v7\.2\.0/);
   assert.match(prWorkflow, /find \. -name '\*\.php' -print0 \| xargs -0 -n1 php -l/);
   assert.match(prWorkflow, /if: always\(\)[\s\S]*?npm run wp-env -- stop/);
-  for (const source of [workflow, prWorkflow]) {
-    assert.match(source, /node-version: 26/);
-  }
   assert.equal((prWorkflow.match(/uses: actions\/checkout@/g) ?? []).length, 1, "HPOS must use the same checkout as PR validation");
 });
 
@@ -223,4 +221,137 @@ test("regression guard: the validation workflow routes fork pull requests to the
     "${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}",
   ], "fork pull requests must fall back to the GitHub-hosted runner");
   assert.match(validation, /permissions:\n\s+contents: read\n/);
+});
+
+// PG-764: runner images ship their own Node, and a floating setup-node version
+// resolves to whatever release the runner has cached. CVE-2026-143945 is fixed
+// in 26.15.1, so every job that runs Node tooling sets up exactly that release
+// before its first Node step.
+const PINNED_NODE = "26.15.1";
+const NODE_TOOL = /(?:^|[\s;&|(`'"=])(?:node|npm|pnpm|npx|corepack)(?=\s|$|;)/m;
+const SCRIPT_REF =
+  /(?:^|[\s;&|(])(?:bash\s+|sh\s+)?((?:\.\/)?(?:scripts|bin|tools)\/[\w./-]+\.(?:sh|mjs|js|cjs))/g;
+
+function parseJobs(source) {
+  const lines = source.split(/\r?\n/);
+  const jobsAt = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+  const jobs = [];
+  if (jobsAt === -1) return jobs;
+  let job = null;
+  let inSteps = false;
+  let step = null;
+  for (const line of lines.slice(jobsAt + 1)) {
+    if (/^\S/.test(line)) break;
+    const name = line.match(/^ {2}([\w-]+):\s*$/);
+    if (name) {
+      job = { name: name[1], steps: [] };
+      jobs.push(job);
+      inSteps = false;
+      step = null;
+    } else if (/^ {4}steps:\s*$/.test(line)) {
+      inSteps = true;
+    } else if (inSteps && /^ {6}- /.test(line)) {
+      step = line.slice(8) + "\n";
+      job.steps.push(step);
+    } else if (inSteps && /^ {0,5}\S/.test(line)) {
+      inSteps = false;
+      step = null;
+    } else if (step !== null) {
+      job.steps[job.steps.length - 1] += line + "\n";
+    }
+  }
+  return jobs;
+}
+
+function scriptRunsNode(baseDir, relative) {
+  const file = path.join(baseDir, relative);
+  if (!fs.existsSync(file)) return false;
+  if (/\.(?:mjs|js|cjs)$/.test(relative)) return true;
+  return fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .some((line) => !/^\s*#/.test(line) && NODE_TOOL.test(line));
+}
+
+function stepRunsNode(baseDir, step) {
+  const run = step.search(/^\s*run:/m);
+  if (run === -1) return false;
+  const code = step
+    .slice(run)
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+  if (NODE_TOOL.test(code)) return true;
+  return [...code.matchAll(SCRIPT_REF)].some((m) => scriptRunsNode(baseDir, m[1].replace(/^\.\//, "")));
+}
+
+function unpinnedNodeJobs(source, baseDir = root) {
+  return parseJobs(source)
+    .filter((job) => {
+      const firstNode = job.steps.findIndex((step) => stepRunsNode(baseDir, step));
+      const firstSetup = job.steps.findIndex((step) => /uses:\s*actions\/setup-node@/.test(step));
+      return firstNode !== -1 && (firstSetup === -1 || firstSetup > firstNode);
+    })
+    .map((job) => job.name);
+}
+
+function nodeVersions(source) {
+  return [...source.matchAll(/^\s*node-version(?:-file)?:\s*(.+?)\s*$/gm)].map((m) =>
+    m[1].replace(/^(['"])(.*)\1$/, "$2"),
+  );
+}
+
+// Both release-control workflows are already bound into the release-control digest.
+const allWorkflows = [
+  ["phpreleaser.yml", workflow],
+  ["validate-release-controls.yml", prWorkflow],
+];
+
+test("PG-764: every job that runs Node sets up the pinned release before its first Node step", () => {
+  assert.ok(allWorkflows.some(([, source]) => /actions\/setup-node@/.test(source)));
+  for (const [name, source] of allWorkflows) {
+    assert.deepEqual(unpinnedNodeJobs(source), [], `${name} runs Node without a prior setup-node step`);
+  }
+});
+
+test(`PG-764: every setup-node version is exactly ${PINNED_NODE}`, () => {
+  for (const [name, source] of allWorkflows) {
+    for (const version of nodeVersions(source)) {
+      assert.equal(version, PINNED_NODE, `${name} selects Node ${version}`);
+    }
+  }
+});
+
+test("PG-764: the guard rejects Node steps that run before or without setup-node", () => {
+  const setup = [
+    "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "        with:",
+    `          node-version: ${PINNED_NODE}`,
+  ];
+  const workflow = [
+    "jobs:",
+    "  late:",
+    "    steps:",
+    "      - run: npm ci",
+    ...setup,
+    "  missing:",
+    "    steps:",
+    "      - name: Run",
+    "        run: |",
+    "          echo start",
+    "          node --test",
+    "  pinned:",
+    "    steps:",
+    ...setup,
+    "      - run: pnpm test",
+    "  no-node:",
+    "    steps:",
+    "      - run: echo node-version is not a command",
+    "",
+  ].join("\n");
+  assert.deepEqual(unpinnedNodeJobs(workflow), ["late", "missing"]);
+  assert.deepEqual(nodeVersions("          node-version: '26'\n          node-version-file: package.json\n"), [
+    "26",
+    "package.json",
+  ]);
 });

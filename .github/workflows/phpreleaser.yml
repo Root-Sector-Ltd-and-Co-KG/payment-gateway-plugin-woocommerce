@@ -75,6 +75,13 @@ jobs:
             exit 1
           fi
 
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          cache: npm
+          cache-dependency-path: payment-gateway-plugin-woocommerce/package-lock.json
+
       - name: Validate trusted release manifest, policy, and source
         id: admit_source
         env:
@@ -96,13 +103,6 @@ jobs:
         run: |
           php release-control/tests/release-workflow.test.php
           node --test release-control/tests/release-policy.test.mjs release-control/tests/release-workflow.test.mjs release-control/tests/publish-release.test.mjs
-
-      - name: Set up Node.js for HPOS
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: payment-gateway-plugin-woocommerce/package-lock.json
 
       - name: Install the locked WordPress environment
         working-directory: payment-gateway-plugin-woocommerce
@@ -165,6 +165,12 @@ jobs:
             echo "::error::Selected source resolved to $CHECKED_OUT_SHA instead of $SOURCE_SHA."
             exit 1
           fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
 
       - name: Validate trusted release manifest, policy, and source
         env:
@@ -233,6 +239,12 @@ jobs:
           artifact-ids: ${{ needs.package.outputs.artifact_id || 'missing' }}
           merge-multiple: true
           path: release-bundle
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
 
       - name: Create or resume verified draft, read back assets, and publish
         env:
