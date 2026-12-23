@@ -30,7 +30,8 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
 
     private static function digits($currency)
     {
-        // Keep aligned with main-backend/internal/money/amount.go.
+        // Match the gateway's packages/lib-common/money/amount.go and
+        // its exported test vector in packages/lib-common/money/testdata/minor-units.json.
         $currency = self::currency($currency);
         if (in_array($currency, array('BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX', 'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'), true)) { return 0; }
         if (in_array($currency, array('BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND'), true)) { return 3; }
