@@ -17,8 +17,8 @@ function paymentGatewayClassDeclaration(string $source): string
         $depth = 0;
         for (; isset($tokens[$cursor]); $cursor++) {
             $current = $tokens[$cursor];
-            if ($current->text === '{' || in_array($current->id, array(T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES), true)) { $depth++; }
-            if ($current->text === '}' && --$depth === 0) {
+            if ($current->id === ord('{') || in_array($current->id, array(T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES), true)) { $depth++; }
+            if ($current->id === ord('}') && --$depth === 0) {
                 $declarations[] = substr($source, $token->pos, $current->pos + 1 - $token->pos);
                 break;
             }

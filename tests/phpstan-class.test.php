@@ -7,7 +7,10 @@ $declaration = <<<'CODE'
 class WooCommerce_Payment_Gateway_App extends WC_Payment_Gateway {
     public function example($value) {
         // A closing } in a comment must not end the class.
-        return "quoted { value {$value} }";
+        return "{$value}}";
+    }
+    public function followingMethod() {
+        return '{later}';
     }
 }
 CODE;

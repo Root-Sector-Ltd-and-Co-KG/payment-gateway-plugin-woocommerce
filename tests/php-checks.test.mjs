@@ -36,7 +36,7 @@ test('PHP runner propagates syntax, intermediate contract and analysis failures'
     fs.writeFileSync(path.join(plugin,'woocommerce-payment-gateway-app.php'),'<?php');
     const syntax=path.join(plugin,'scripts/broken.php');fs.writeFileSync(syntax,'<?php');
     for(const name of ['01.test.php','02.test.php'])fs.writeFileSync(path.join(plugin,'tests',name),'<?php');
-    fs.writeFileSync(path.join(bin,'php'),`#!/bin/sh\nprintf '%s\\n' "$*" >> "$CHECK_LOG"\ncase "$CHECK_FAIL:$*" in\n  syntax:-l*broken.php*|contract:*/01.test.php|phpcs:*vendor/bin/phpcs*|phpstan:*vendor/bin/phpstan*) exit 7;;\nesac\n`,{mode:0o755});
+    fs.writeFileSync(path.join(bin,'php'),`#!/bin/sh\nprintf '%s\\n' "$*" >> "$CHECK_LOG"\ncase "$CHECK_FAIL:$*" in\n  syntax:-l*broken.php*|contract:/*/01.test.php|phpcs:*vendor/bin/phpcs*|phpstan:*vendor/bin/phpstan*) exit 7;;\nesac\n`,{mode:0o755});
     const log=path.join(temporary,'calls');
     for(const failure of ['syntax','contract','phpcs','phpstan','']) {
       fs.writeFileSync(log,'');
@@ -44,7 +44,10 @@ test('PHP runner propagates syntax, intermediate contract and analysis failures'
       assert.equal(run.status===0,failure==='',failure||'successful invocation');
       const calls=fs.readFileSync(log,'utf8');
       if(failure==='syntax')assert(!calls.includes('vendor/bin/phpcs'));
-      if(failure==='contract')assert(!calls.split('\n').includes(path.join(plugin,'tests/02.test.php')));
+      if(failure==='contract') {
+        assert(calls.split('\n').includes(path.join(plugin,'tests/01.test.php')));
+        assert(!calls.split('\n').includes(path.join(plugin,'tests/02.test.php')));
+      }
       if(failure==='phpcs')assert(!calls.includes('vendor/bin/phpstan'));
       if(!failure) {
         assert(calls.includes('shared-contract.test.php'));
