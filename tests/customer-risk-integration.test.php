@@ -48,6 +48,7 @@ class RiskTestOrder
     public function get_billing_city(): string { return 'Berlin'; }
     public function get_billing_postcode(): string { return '10115'; }
     public function get_billing_country(): string { return 'DE'; }
+    public function get_view_order_url(): string { return 'https://shop.example.test/order'; }
     public function get_cancel_order_url(): string { return 'https://shop.example.test/cancel'; }
     public function get_total(): float { return 12.34; }
     public function get_currency(): string { return 'EUR'; }
@@ -68,7 +69,9 @@ class RiskTestWpdb
 
 function add_action(): void {}
 function add_filter(): void {}
-function __($message): string { return $message; }
+function __($message): string { return $GLOBALS['gateway_translation'] ?? $message; }
+function esc_html__($message): string { return htmlspecialchars(__($message), ENT_QUOTES, 'UTF-8'); }
+function esc_url($url): string { return htmlspecialchars($url, ENT_QUOTES, 'UTF-8'); }
 function get_woocommerce_currency(): string { return 'EUR'; }
 function wc_get_logger(): RiskTestLogger { return $GLOBALS['gateway_logger']; }
 function sanitize_email($email): string { return (string)$email; }
@@ -448,3 +451,16 @@ integrationAssert($result['result'] === 'failure' && count($GLOBALS['gateway_req
 $notice = $GLOBALS['gateway_notices'][0][1];
 integrationAssert(str_contains($notice, 'update the Payment Gateway server') && str_contains($notice, 'compat-reference') && !str_contains($notice, 'private-server-detail'), 'Mixed-order validation failure gives safe upgrade guidance.');
 echo "WooCommerce free product checkout: PASS\n";
+
+// Translations are merchant-controlled output and must remain plain text.
+$GLOBALS['gateway_translation'] = '<script>alert(1)</script>';
+$GLOBALS['gateway_order'] = new RiskTestOrder();
+$gateway = new WooCommerce_Payment_Gateway_App();
+foreach (array('receipt_page', 'add_status_check_to_thankyou') as $render) {
+    ob_start();
+    $gateway->$render(42);
+    $html = ob_get_clean();
+    integrationAssert(!str_contains($html, '<script>') && str_contains($html, '&lt;script&gt;'), 'Payment page translations must be escaped.');
+}
+unset($GLOBALS['gateway_translation']);
+echo "WooCommerce translated payment page output: PASS\n";

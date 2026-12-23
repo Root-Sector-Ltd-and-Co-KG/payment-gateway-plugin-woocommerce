@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<ruleset name="Payment Gateway standalone PHP">
+    <description>Validate syntax and reject unsafe legacy PHP functions.</description>
+    <rule ref="Generic.PHP.Syntax"/>
+    <rule ref="Generic.PHP.ForbiddenFunctions">
+        <properties><property name="forbiddenFunctions" type="array"><element key="create_function" value="null"/><element key="extract" value="null"/></property></properties>
+    </rule>
+</ruleset>

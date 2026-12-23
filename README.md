@@ -297,3 +297,38 @@ downgrade from v2 is supported.
 = 1.0.0 =
 
 - Released: Initial version of the software.
+
+## Shared PHP verification
+
+Checkout arithmetic and safe API error parsing are maintained here. The aMember plugin
+vendors the marked shared method sections inline so its installation remains a single
+PHP file. Platform adapters preserve existing field names, translations, JSON limits
+and accepted legacy aliases. The release archives contain only the existing runtime
+files. Composer dependencies are development tools.
+
+To update aMember from a reviewed checkout of this repository, run
+
+```sh
+node scripts/shared-php.mjs sync /path/to/amember/payment-gateway-app.php
+node scripts/shared-php.mjs check /path/to/amember/payment-gateway-app.php
+```
+
+The aMember CI checkout is pinned to the reviewed WooCommerce commit and rejects any
+difference in the shared sections. Each plugin runs the same black-box currency and
+error contract against its real PHP classes. The currency fixture is copied from
+`payment-gateway/packages/lib-common/money/testdata/minor-units.json` at
+`32ef4689a0c9c534b90e52f2bc44b2e971e2e21d`.
+
+Pull requests check PHP 8.1 through 8.6 for this plugin. Every version runs PHP lint,
+standalone payment and packaging tests, PHPCS and PHPStan on the complete production
+PHP files. WordPress output escaping and prepared SQL rules apply to WooCommerce.
+PHPStan uses locked WordPress and WooCommerce type declarations. To discover the
+class declared in the WordPress initialization callback, it reads a temporary copy
+of that exact class declaration and also analyses the original file. The temporary
+copy is never executed or packaged.
+
+The minimum supported PHP version remains 8.1. Compatibility testing of older PHP
+versions does not extend their upstream security support. Deployments should use a
+maintained PHP version. PHP and Composer images are pinned in `dev/php` and
+`dev/composer`; development dependencies are locked in `dev/composer.lock`.
+Dependabot monitors those Dockerfiles, Composer dependencies, npm and GitHub Actions.

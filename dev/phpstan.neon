@@ -1,0 +1,5 @@
+parameters:
+    level: 1
+    tmpDir: /tmp/pg582-phpstan
+    parallel:
+        maximumNumberOfProcesses: 1
