@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "source": "payment-gateway/packages/lib-common/money",
+  "defaultDigits": 2,
+  "exceptions": {
+    "BHD": 3,
+    "BIF": 0,
+    "CLF": 4,
+    "CLP": 0,
+    "DJF": 0,
+    "GNF": 0,
+    "IQD": 3,
+    "ISK": 0,
+    "JOD": 3,
+    "JPY": 0,
+    "KMF": 0,
+    "KRW": 0,
+    "KWD": 3,
+    "LYD": 3,
+    "OMR": 3,
+    "PYG": 0,
+    "RWF": 0,
+    "TND": 3,
+    "UGX": 0,
+    "UYI": 0,
+    "UYW": 4,
+    "VND": 0,
+    "VUV": 0,
+    "XAF": 0,
+    "XOF": 0,
+    "XPF": 0
+  },
+  "providerOverrides": {
+    "paypalWholeUnits": [
+      "HUF",
+      "TWD"
+    ]
+  },
+  "samples": [
+    {
+      "currency": "EUR",
+      "minorUnits": 123456789,
+      "plain": "1234567.89",
+      "decimalSeparator": ".",
+      "thousandSeparator": ",",
+      "formatted": "1,234,567.89"
+    },
+    {
+      "currency": "EUR",
+      "minorUnits": 5,
+      "plain": "0.05",
+      "decimalSeparator": ",",
+      "thousandSeparator": ".",
+      "formatted": "0,05"
+    },
+    {
+      "currency": "EUR",
+      "minorUnits": -1999,
+      "plain": "-19.99",
+      "decimalSeparator": ",",
+      "thousandSeparator": " ",
+      "formatted": "-19,99"
+    },
+    {
+      "currency": "JPY",
+      "minorUnits": 1234567,
+      "plain": "1234567",
+      "decimalSeparator": ".",
+      "thousandSeparator": ",",
+      "formatted": "1,234,567"
+    },
+    {
+      "currency": "JPY",
+      "minorUnits": 1000,
+      "plain": "1000",
+      "decimalSeparator": ",",
+      "thousandSeparator": ".",
+      "formatted": "1.000"
+    },
+    {
+      "currency": "KWD",
+      "minorUnits": 1234567,
+      "plain": "1234.567",
+      "decimalSeparator": ".",
+      "thousandSeparator": ",",
+      "formatted": "1,234.567"
+    },
+    {
+      "currency": "KWD",
+      "minorUnits": 1,
+      "plain": "0.001",
+      "decimalSeparator": ",",
+      "thousandSeparator": ".",
+      "formatted": "0,001"
+    },
+    {
+      "currency": "CLF",
+      "minorUnits": 12345,
+      "plain": "1.2345",
+      "decimalSeparator": ".",
+      "thousandSeparator": ",",
+      "formatted": "1.2345"
+    },
+    {
+      "currency": "HUF",
+      "minorUnits": 100000,
+      "plain": "1000.00",
+      "decimalSeparator": ",",
+      "thousandSeparator": " ",
+      "formatted": "1 000,00"
+    },
+    {
+      "currency": "usd",
+      "minorUnits": 0,
+      "plain": "0.00",
+      "decimalSeparator": ".",
+      "thousandSeparator": "",
+      "formatted": "0.00"
+    }
+  ]
+}

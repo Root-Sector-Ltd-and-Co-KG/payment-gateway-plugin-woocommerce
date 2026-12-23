@@ -19,6 +19,7 @@ require_once __DIR__ . '/includes/class-payment-gateway-app-api-error-context.ph
 /** Exact decimal arithmetic for the gateway's integer minor-unit wire contract. */
 final class WC_Payment_Gateway_App_Checkout_Amounts
 {
+    // BEGIN SHARED CHECKOUT AMOUNTS
     public static function currency($currency)
     {
         $currency = strtoupper(trim((string)$currency));
@@ -247,6 +248,8 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
         return $items;
     }
 
+    // END SHARED CHECKOUT AMOUNTS
+
     public static function customerAmountError(InvalidArgumentException $error, $currency)
     {
         switch ($error->getMessage()) {
@@ -263,6 +266,7 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
         }
     }
 
+    // BEGIN SHARED CHECKOUT TOTALS
     public static function hasFreeProducts(array $data)
     {
         foreach (isset($data['items']) ? $data['items'] : array() as $item) {
@@ -279,6 +283,7 @@ final class WC_Payment_Gateway_App_Checkout_Amounts
             throw new InvalidArgumentException('Checkout items do not match the declared total.');
         }
     }
+    // END SHARED CHECKOUT TOTALS
 }
 
 final class WC_Payment_Gateway_App_IPN_Request
@@ -817,8 +822,7 @@ final class WC_Payment_Gateway_App_IPN_Order_Lock
 
         $order_id = $order->get_id();
         $lock_name = self::name($order_id);
-        $acquire_query = $wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock_name, 5);
-        if ((string) $wpdb->get_var($acquire_query) !== '1') {
+        if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock_name, 5)) !== '1') {
             return null;
         }
 
@@ -829,8 +833,7 @@ final class WC_Payment_Gateway_App_IPN_Order_Lock
             }
             return $operation($locked_order);
         } finally {
-            $release_query = $wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name);
-            $wpdb->get_var($release_query);
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
         }
     }
 }
@@ -1370,8 +1373,8 @@ function init_woocommerce_payment_gateway_app()
 
         public function receipt_page($order_id)
         {
-            echo '<p>' . __('Thank you for your order, please click the button below to pay.', 'woo-payment-gateway-app') . '</p>';
-            echo '<a class="button alt" href="' . esc_url($this->get_return_url(wc_get_order($order_id))) . '">' . __('Pay Now', 'woo-payment-gateway-app') . '</a>';
+            echo '<p>' . esc_html__('Thank you for your order, please click the button below to pay.', 'woo-payment-gateway-app') . '</p>';
+            echo '<a class="button alt" href="' . esc_url($this->get_return_url(wc_get_order($order_id))) . '">' . esc_html__('Pay Now', 'woo-payment-gateway-app') . '</a>';
         }
 
         public function webhook_response()
@@ -1581,21 +1584,21 @@ function init_woocommerce_payment_gateway_app()
             if ($order) {
                 $view_order_url = $order->get_view_order_url();
                 echo '<div style="margin: 2em 0;">';
-                echo '<p>' . __('Your payment is being confirmed by the gateway. This can take a few moments. Use the button below to see the latest status. If you purchased a digital product, the download link will appear on the order details page once payment is complete.', 'woo-payment-gateway-app') . '</p>';
-                echo '<a href="' . esc_url($view_order_url) . '" class="button">' . __('View Order Details & Check Status', 'woo-payment-gateway-app') . '</a>';
+                echo '<p>' . esc_html__('Your payment is being confirmed by the gateway. This can take a few moments. Use the button below to see the latest status. If you purchased a digital product, the download link will appear on the order details page once payment is complete.', 'woo-payment-gateway-app') . '</p>';
+                echo '<a href="' . esc_url($view_order_url) . '" class="button">' . esc_html__('View Order Details & Check Status', 'woo-payment-gateway-app') . '</a>';
                 echo '</div>';
             }
         }
     }
 
 	// Register gateway with WooCommerce
-    function add_payment_gateway_app($methods)
-    {
-        $methods[] = 'WooCommerce_Payment_Gateway_App';
-        return $methods;
-    }
-
     add_filter('woocommerce_payment_gateways', 'add_payment_gateway_app');
+}
+
+function add_payment_gateway_app($methods)
+{
+    $methods[] = 'WooCommerce_Payment_Gateway_App';
+    return $methods;
 }
 
 // Declare compatibility with HPOS

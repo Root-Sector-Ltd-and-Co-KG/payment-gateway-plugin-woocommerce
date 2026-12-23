@@ -10,31 +10,17 @@ final class Payment_Gateway_App_Api_Error_Context
 
     public static function parse($response_body, $http_status = null)
     {
-        $data = self::object_data($response_body);
-        $field = function ($paths) use ($data) {
-            return self::scalar($data, $paths);
-        };
-        return array(
-            'http_status' => is_numeric($http_status) ? (int)$http_status : null,
-            'code' => self::identifier($field(array('code', 'error.code'))),
-            'request_id' => self::identifier($field(array('requestId', 'requestID', 'error.requestId', 'error.requestID', 'chargeback.requestId', 'chargeback.requestID', 'error.chargeback.requestId', 'error.chargeback.requestID'))),
-            'transaction_id' => self::identifier($field(array('id', 'transactionId', 'error.id', 'error.transactionId', 'chargeback.transactionId', 'chargeback.gatewayTransactionId', 'error.chargeback.transactionId', 'error.chargeback.gatewayTransactionId'))),
-            'external_reference' => self::identifier($field(array('externalReference', 'error.externalReference', 'chargeback.externalReference', 'error.chargeback.externalReference'))),
-            'amount' => self::numeric_value(self::value($data, array('amount', 'error.amount'))),
-            'currency' => self::identifier($field(array('currency', 'error.currency'))),
-            'dispute_date' => self::identifier($field(array('disputeDate', 'transactionDate', 'error.disputeDate', 'error.transactionDate'))),
-            'gateway_status' => self::identifier($field(array('status', 'error.status'))),
-            'dispute_id' => self::identifier($field(array('disputeId', 'chargebackId', 'error.disputeId', 'error.chargebackId', 'chargeback.disputeId', 'chargeback.id', 'error.chargeback.disputeId', 'error.chargeback.id'))),
-            'dispute_status' => self::identifier($field(array('disputeStatus', 'error.disputeStatus', 'chargeback.disputeStatus', 'chargeback.status', 'error.chargeback.disputeStatus', 'error.chargeback.status'))),
-            'chargeback_status' => self::identifier($field(array('chargebackStatus', 'error.chargebackStatus', 'chargeback.chargebackStatus', 'error.chargeback.chargebackStatus'))),
-            'credit_note_id' => self::identifier($field(array('creditNoteId', 'error.creditNoteId', 'chargeback.creditNoteId', 'creditNote.id', 'error.chargeback.creditNoteId', 'error.creditNote.id'))),
-            'credit_note_number' => self::identifier($field(array('creditNoteNumber', 'error.creditNoteNumber', 'chargeback.creditNoteNumber', 'creditNote.number', 'error.chargeback.creditNoteNumber', 'error.creditNote.number'))),
-            'customer_risk_hold_id' => self::identifier($field(array('customerRiskHoldId', 'holdId', 'customerRiskHold.id', 'error.customerRiskHoldId', 'error.holdId', 'error.customerRiskHold.id'))),
-            'customer_risk_action' => self::action($field(array('customerRiskAction', 'action', 'customerRiskHold.action', 'error.customerRiskAction', 'error.action', 'error.customerRiskHold.action'))),
-            'customer_risk_reason' => self::identifier($field(array('customerRiskReason', 'reason', 'customerRiskHold.reason', 'error.customerRiskReason', 'error.reason', 'error.customerRiskHold.reason'))),
-            'allowed_provider_types' => self::identifier_list(self::array_value($data, array('allowedProviderTypes', 'customerRiskHold.allowedProviderTypes', 'error.allowedProviderTypes', 'error.customerRiskHold.allowedProviderTypes'))),
-            'allowed_provider_ids' => self::identifier_list(self::array_value($data, array('allowedProviderIds', 'customerRiskHold.allowedProviderIds', 'error.allowedProviderIds', 'error.customerRiskHold.allowedProviderIds'))),
-        );
+        $fields = self::commonFields();
+        $fields['transactionId'][0] = array('id', 'transactionId', 'error.id', 'error.transactionId', 'chargeback.transactionId', 'chargeback.gatewayTransactionId', 'error.chargeback.transactionId', 'error.chargeback.gatewayTransactionId');
+        $fields['customerRiskHoldId'][0] = array('customerRiskHoldId', 'holdId', 'customerRiskHold.id', 'error.customerRiskHoldId', 'error.holdId', 'error.customerRiskHold.id');
+        $fields['customerRiskAction'][0] = array('customerRiskAction', 'action', 'customerRiskHold.action', 'error.customerRiskAction', 'error.action', 'error.customerRiskHold.action');
+        $fields['customerRiskReason'][0] = array('customerRiskReason', 'reason', 'customerRiskHold.reason', 'error.customerRiskReason', 'error.reason', 'error.customerRiskHold.reason');
+        $context = self::parseFields(self::decodeBody($response_body), $http_status, $fields);
+        $legacy = array();
+        foreach ($context as $key => $value) {
+            $legacy[strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $key))] = $value;
+        }
+        return $legacy;
     }
 
     public static function customer_message(array $context, $fallback, array $messages = array())
@@ -74,21 +60,71 @@ final class Payment_Gateway_App_Api_Error_Context
         return $result;
     }
 
-    private static function object_data($response_body)
+    private static function decodeBody($response_body)
     {
         if (is_array($response_body)) {
-            return self::is_object_array($response_body) ? $response_body : array();
+            return self::isObjectArray($response_body) ? $response_body : array();
         }
         if (!is_string($response_body) || trim($response_body) === '') {
             return array();
         }
         $decoded = json_decode($response_body, true);
-        return is_array($decoded) && self::is_object_array($decoded) ? $decoded : array();
+        return is_array($decoded) && self::isObjectArray($decoded) ? $decoded : array();
     }
 
-    private static function is_object_array(array $value)
+    private static function isObjectArray(array $value)
     {
         return $value === array() || array_keys($value) !== range(0, count($value) - 1);
+    }
+
+    // BEGIN SHARED API ERROR HELPERS
+    private static function commonFields()
+    {
+        return array(
+            'httpStatus' => array(array(), 'httpStatus'),
+            'code' => array(array('code', 'error.code'), 'identifier'),
+            'requestId' => array(array('requestId', 'requestID', 'error.requestId', 'error.requestID', 'chargeback.requestId', 'chargeback.requestID', 'error.chargeback.requestId', 'error.chargeback.requestID'), 'identifier'),
+            'transactionId' => array(array('transactionId', 'error.transactionId', 'chargeback.transactionId', 'error.chargeback.transactionId'), 'identifier'),
+            'externalReference' => array(array('externalReference', 'error.externalReference', 'chargeback.externalReference', 'error.chargeback.externalReference'), 'identifier'),
+            'amount' => array(array('amount', 'error.amount'), 'number'),
+            'currency' => array(array('currency', 'error.currency'), 'identifier'),
+            'disputeDate' => array(array('disputeDate', 'transactionDate', 'error.disputeDate', 'error.transactionDate'), 'identifier'),
+            'gatewayStatus' => array(array('status', 'error.status'), 'identifier'),
+            'disputeId' => array(array('disputeId', 'chargebackId', 'error.disputeId', 'error.chargebackId', 'chargeback.disputeId', 'chargeback.id', 'error.chargeback.disputeId', 'error.chargeback.id'), 'identifier'),
+            'disputeStatus' => array(array('disputeStatus', 'error.disputeStatus', 'chargeback.disputeStatus', 'chargeback.status', 'error.chargeback.disputeStatus', 'error.chargeback.status'), 'identifier'),
+            'chargebackStatus' => array(array('chargebackStatus', 'error.chargebackStatus', 'chargeback.chargebackStatus', 'error.chargeback.chargebackStatus'), 'identifier'),
+            'creditNoteId' => array(array('creditNoteId', 'error.creditNoteId', 'chargeback.creditNoteId', 'creditNote.id', 'error.chargeback.creditNoteId', 'error.creditNote.id'), 'identifier'),
+            'creditNoteNumber' => array(array('creditNoteNumber', 'error.creditNoteNumber', 'chargeback.creditNoteNumber', 'creditNote.number', 'error.chargeback.creditNoteNumber', 'error.creditNote.number'), 'identifier'),
+            'customerRiskHoldId' => array(array('customerRiskHoldId', 'customerRiskHold.id', 'error.customerRiskHoldId', 'error.customerRiskHold.id'), 'identifier'),
+            'customerRiskAction' => array(array('customerRiskAction', 'customerRiskHold.action', 'error.customerRiskAction', 'error.customerRiskHold.action'), 'action'),
+            'customerRiskReason' => array(array('customerRiskReason', 'customerRiskHold.reason', 'error.customerRiskReason', 'error.customerRiskHold.reason'), 'reason'),
+            'allowedProviderTypes' => array(array('allowedProviderTypes', 'customerRiskHold.allowedProviderTypes', 'error.allowedProviderTypes', 'error.customerRiskHold.allowedProviderTypes'), 'list'),
+            'allowedProviderIds' => array(array('allowedProviderIds', 'customerRiskHold.allowedProviderIds', 'error.allowedProviderIds', 'error.customerRiskHold.allowedProviderIds'), 'list'),
+        );
+    }
+
+    private static function parseFields(array $data, $httpStatus, array $fields, $allowedReasons = null)
+    {
+        $context = array();
+        foreach ($fields as $key => $field) {
+            list($paths, $kind) = $field;
+            if ($kind === 'httpStatus') {
+                $value = is_numeric($httpStatus) ? (int)$httpStatus : null;
+            } elseif ($kind === 'number') {
+                $value = self::numericValue(self::value($data, $paths));
+            } elseif ($kind === 'list') {
+                $value = self::identifierList(self::arrayValue($data, $paths));
+            } elseif ($kind === 'action') {
+                $value = self::action(self::scalar($data, $paths));
+            } else {
+                $value = self::identifier(self::scalar($data, $paths));
+                if ($kind === 'reason' && $allowedReasons !== null && !in_array($value, $allowedReasons, true)) {
+                    $value = '';
+                }
+            }
+            $context[$key] = $value;
+        }
+        return $context;
     }
 
     private static function value(array $data, array $paths)
@@ -112,7 +148,7 @@ final class Payment_Gateway_App_Api_Error_Context
         return is_scalar($value) ? trim((string)$value) : '';
     }
 
-    private static function array_value(array $data, array $paths)
+    private static function arrayValue(array $data, array $paths)
     {
         $value = self::value($data, $paths);
         return is_array($value) ? $value : array();
@@ -133,7 +169,7 @@ final class Payment_Gateway_App_Api_Error_Context
         return in_array($value, array('block_all', 'manual_review', 'allow_provider_types'), true) ? $value : '';
     }
 
-    private static function identifier_list(array $values)
+    private static function identifierList(array $values)
     {
         $result = array();
         foreach ($values as $value) {
@@ -152,10 +188,11 @@ final class Payment_Gateway_App_Api_Error_Context
         return $result;
     }
 
-    private static function numeric_value($value)
+    private static function numericValue($value)
     {
         return is_numeric($value) ? $value + 0 : null;
     }
+    // END SHARED API ERROR HELPERS
 }
 
 if (!class_exists('WC_Payment_Gateway_App_Api_Error_Context', false)) {

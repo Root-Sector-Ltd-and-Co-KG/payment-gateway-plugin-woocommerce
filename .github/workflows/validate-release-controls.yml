@@ -8,10 +8,16 @@ permissions:
 
 jobs:
   validate:
+    needs: php
+    if: always()
     # Keep external fork code on GitHub-hosted runners.
     runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
+      - name: Require every PHP matrix result
+        env:
+          PHP_RESULT: ${{ needs.php.result }}
+        run: test "$PHP_RESULT" = success
       - name: Checkout pull request source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,15 +32,8 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
-      - name: Validate receiver and release controls
-        run: |
-          find . -name '*.php' -print0 | xargs -0 -n1 php -l
-          php tests/api-error-context.test.php
-          php tests/customer-risk-integration.test.php
-          php tests/customer-risk-error-context.test.php
-          php tests/ipn-v2-receiver.test.php
-          php tests/release-workflow.test.php
-          node --test tests/release-policy.test.mjs tests/release-workflow.test.mjs tests/publish-release.test.mjs
+      - name: Validate shared PHP and release controls
+        run: node --test tests/*.test.mjs
 
       - name: Install the locked WordPress environment
         run: npm ci
@@ -53,3 +52,30 @@ jobs:
       - name: Stop WordPress
         if: always()
         run: npm run wp-env -- stop
+
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+    steps:
+      - name: Checkout pull request source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install locked analysis tools
+        run: |
+          image=$(awk '$1 == "FROM" {print $2}' dev/composer/Dockerfile)
+          docker run --rm --volume "$PWD/dev:/app" "$image" install --no-interaction --no-plugins --no-scripts --prefer-dist
+      - name: Verify PHP syntax, contracts and static analysis
+        env:
+          PHP_SERIES: ${{ matrix.php }}
+        run: |
+          image=$(awk '$1 == "FROM" {print $2}' "dev/php/Dockerfile.$PHP_SERIES")
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid \
+            --volume "$PWD:/plugin:ro" --workdir /plugin "$image" \
+            sh scripts/check-php.sh /plugin woocommerce

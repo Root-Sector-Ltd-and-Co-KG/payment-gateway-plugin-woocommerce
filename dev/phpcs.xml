@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<ruleset name="Payment Gateway PHP">
+    <description>Validate PHP syntax and escaping at WordPress output boundaries.</description>
+    <config name="installed_paths" value="vendor/wp-coding-standards/wpcs,vendor/phpcsstandards/phpcsextra,vendor/phpcsstandards/phpcsutils"/>
+    <rule ref="Generic.PHP.Syntax"/>
+    <rule ref="Generic.PHP.ForbiddenFunctions">
+        <properties><property name="forbiddenFunctions" type="array"><element key="create_function" value="null"/><element key="extract" value="null"/></property></properties>
+    </rule>
+    <rule ref="WordPress.Security.EscapeOutput"/>
+    <rule ref="WordPress.DB.PreparedSQL"/>
+</ruleset>

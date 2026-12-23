@@ -35,7 +35,7 @@ test("Woo PR validation is separate and cannot publish", () => {
   assert.match(prWorkflow, /pull_request:/);
   assert.match(prWorkflow, /^permissions:\s*\n\s+contents: read$/m);
   assert.doesNotMatch(prWorkflow, /contents: write|repository_dispatch:|workflow_dispatch:|GH_TOKEN:/);
-  assert.match(prWorkflow, /node --test tests\/release-policy\.test\.mjs tests\/release-workflow\.test\.mjs tests\/publish-release\.test\.mjs/);
+  assert.match(prWorkflow, /node --test tests\/\*\.test\.mjs/);
 });
 
 test("Woo PR validation fetches the pinned parent source", () => {
@@ -66,9 +66,9 @@ test("Woo PR validation proves the checked-out source against authoritative HPOS
   assert.ok(enable > start && disableSync > enable && integration > disableSync && stop > integration);
   assert.match(prWorkflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   assert.match(prWorkflow, /actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce\s+#\s+v7\.2\.0/);
-  assert.match(prWorkflow, /find \. -name '\*\.php' -print0 \| xargs -0 -n1 php -l/);
+  assert.match(prWorkflow, /sh scripts\/check-php\.sh \/plugin woocommerce/);
   assert.match(prWorkflow, /if: always\(\)[\s\S]*?npm run wp-env -- stop/);
-  assert.equal((prWorkflow.match(/uses: actions\/checkout@/g) ?? []).length, 1, "HPOS must use the same checkout as PR validation");
+  assert.equal((prWorkflow.match(/uses: actions\/checkout@/g) ?? []).length, 2, "HPOS and the PHP matrix must each check out the PR source");
 });
 
 test("HPOS commands have a bounded PHP budget before WordPress bootstrap", () => {
@@ -218,6 +218,7 @@ test("regression guard: the validation workflow routes fork pull requests to the
   assert.doesNotMatch(validation, /pull_request_target/);
   const runners = [...validation.matchAll(/^\s+runs-on: (.+)$/gm)].map((match) => match[1]);
   assert.deepEqual(runners, [
+    "${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}",
     "${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}",
   ], "fork pull requests must fall back to the GitHub-hosted runner");
   assert.match(validation, /permissions:\n\s+contents: read\n/);
