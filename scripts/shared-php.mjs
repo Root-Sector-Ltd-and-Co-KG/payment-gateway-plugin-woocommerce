@@ -22,7 +22,7 @@ export function section(source, name) {
 
 export function syncShared(source, canonical) {
   for (const [name, body] of Object.entries(canonical)) {
-    source = source.replace(section(source, name), body);
+    source = source.replace(section(source, name), () => body);
   }
   return source;
 }

@@ -7,6 +7,8 @@ const original = `<?php\n// adapter before\n${Object.values(canonical).join('\n/
 
 test('shared PHP checks all methods and repairs only the marked sections', () => {
   checkShared(original);
+  const literal = Object.fromEntries(Object.entries(canonical).map(([name, body]) => [name, body.replace('    // END', "    // literal $& $` $' $$\n    // END")]));
+  assert.equal(syncShared(original, literal), `<?php\n// adapter before\n${Object.values(literal).join('\n// local adapter\n')}\n// adapter after\n`);
   for (const [name, body] of Object.entries(canonical)) {
     const changed = original.replace(body, body.replace('    public static', '    public  static').replace('    private static', '    private  static'));
     assert.throws(() => checkShared(changed), /Shared PHP differs/, name);
