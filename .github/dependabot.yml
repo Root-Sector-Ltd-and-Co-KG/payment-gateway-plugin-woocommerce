@@ -16,6 +16,10 @@ updates:
     directory: /dev/php
     schedule:
       interval: weekly
+    ignore:
+      # Each Dockerfile tests one PHP minor version; only take its patch and digest updates.
+      - dependency-name: "*php"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker
     directory: /dev/composer
     schedule:
