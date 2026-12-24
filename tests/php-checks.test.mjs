@@ -16,11 +16,12 @@ test('all declared PHP versions run isolated full-source checks with maintained 
   assert.match(workflow,/--volume "\$PWD:\/plugin:ro"/);
   assert.match(workflow,/sh scripts\/check-php\.sh \/plugin woocommerce/);
   for (const version of ['8.1','8.2','8.3','8.4','8.5','8.6']) {
-    const pin=fs.readFileSync(path.join(root,'dev/php',`Dockerfile.${version}`),'utf8');
+    const pin=fs.readFileSync(path.join(root,'dev/php',version,'Dockerfile'),'utf8');
     assert.match(pin,new RegExp(`^FROM docker\\.io/library/php:${version.replace('.','\\.')}\\.[0-9]+-cli-alpine@sha256:[a-f0-9]{64}\\n$`));
   }
   const updates=fs.readFileSync(path.join(root,'.github/dependabot.yml'),'utf8');
-  for(const directory of ['/dev/php','/dev/composer','/dev'])assert(updates.includes(`directory: ${directory}\n`));
+  assert(updates.includes('directories:\n      - /dev/php/*\n'));
+  for(const directory of ['/dev/composer','/dev'])assert(updates.includes(`directory: ${directory}\n`));
   const composer=JSON.parse(fs.readFileSync(path.join(root,'dev/composer.json'),'utf8'));
   assert.equal(composer.config['allow-plugins'],false);
   const lock=JSON.parse(fs.readFileSync(path.join(root,'dev/composer.lock'),'utf8'));

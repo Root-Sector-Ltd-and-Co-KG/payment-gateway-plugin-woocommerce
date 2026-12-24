@@ -75,7 +75,7 @@ jobs:
         env:
           PHP_SERIES: ${{ matrix.php }}
         run: |
-          image=$(awk '$1 == "FROM" {print $2}' "dev/php/Dockerfile.$PHP_SERIES")
+          image=$(awk '$1 == "FROM" {print $2}' "dev/php/$PHP_SERIES/Dockerfile")
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid \
             --volume "$PWD:/plugin:ro" --workdir /plugin "$image" \
             sh scripts/check-php.sh /plugin woocommerce

@@ -13,13 +13,18 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
-    directory: /dev/php
+    directories:
+      - /dev/php/*
     schedule:
       interval: weekly
     ignore:
-      # Each Dockerfile tests one PHP minor version; only take its patch and digest updates.
+      # Each folder tests one PHP minor version; only take its patch and digest updates.
+      # Dependabot applies this per folder, so the versions must not share one.
       - dependency-name: "*php"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      php-images:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /dev/composer
     schedule:
