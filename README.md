@@ -43,7 +43,7 @@ only a single gateway at checkout. Orders stay in sync via secure webhooks.
 3. Fill in the fields:
    - **Enable/Disable** – turn the gateway on/off
    - **Title / Description** – what customers see at checkout
-   - **API Domain** – domain of your backend (e.g. `api.payment-gateway.app`)
+   - **API Domain** – Admin API hostname, for example `api.payment-gateway.app`. Omit `https://` and any path.
    - **Site ID** – from Payment Gateway App admin → Sites → Edit
    - **API Key** – create one under Payment Gateway App admin → API Keys with `checkout:create` scope
    - **Webhook Signing Secret** – the `whsec_`-prefixed secret from Payment Gateway App admin → Sites → Edit → Webhook Signing Secret
