@@ -8,7 +8,7 @@ Stable tag: dev
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0
 
-A powerful, unified payment gateway solution for WooCommerce. Integrate multiple payment providers like Stripe, GoCardless, and Coinbase Commerce through a single, seamless checkout experience.
+A powerful, unified payment gateway solution for WooCommerce. Integrate multiple payment providers like Stripe, GoCardless, Mollie, PayPal, Revolut, and Wise through a single, seamless checkout experience.
 
 == Description ==
 
@@ -28,7 +28,8 @@ only a single gateway at checkout. Orders stay in sync via secure webhooks.
 == Requirements ==
 
 - A running instance of Payment Gateway App
-- WordPress with WooCommerce activated
+- WordPress 6.4 or newer with WooCommerce 9.2 or newer activated
+- PHP 8.1 or newer
 
 == Installation ==
 
